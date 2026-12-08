@@ -150,7 +150,7 @@ for a, N in zip(ax, NS):
         L = sorted(k for k in st if k != 'ROM') + ['ROM']; xs = np.arange(len(L)); m0 = S['uniform']['x'][0]
         c = '#2a6fdb' if v == 'strict' else '#e07b00'
         a.fill_between(xs, [min(st[l]) for l in L], [max(st[l]) for l in L], step='mid', color=c, alpha=0.25, lw=0)
-        a.step(xs, [np.mean(st[l]) for l in L], where='mid', color=c, ls=ls, label=f'{vn}: searched (mean, min–max)')
+        a.step(xs, [np.mean(st[l]) for l in L], where='mid', color=c, ls=ls, label=f'{vn}: searched (mean, min-max)')
         a.axhline(m0, color=c, lw=0.7, ls=':', label=f'{vn}: uniform m = {m0}')
     a.set_xticks(xs); a.set_xticklabels([str(l) if (l == 'ROM' or N < 32 or l % 2) else '' for l in L], fontsize=6); a.set_xlabel('Stage (graph depth)')
     a.set_title(f'FFT{N}')

@@ -1,6 +1,6 @@
-# Formally Verified Precision Reduction of FFT Cores for Brain–Computer Interfaces
+# Formally Verified Precision Reduction of FFT Cores for Brain-Computer Interfaces
 
-Code, data and results for the report *Formally Verified Precision Reduction of FFT Cores for Brain–Computer
+Code, data and results for the report *Formally Verified Precision Reduction of FFT Cores for Brain-Computer
 Interfaces* (Arkaprava Gupta, UNC Chapel Hill).
 
 The project reduces the precision of every adder, subtractor, multiplier and twiddle memory of SPIRAL-generated 8-, 16-
