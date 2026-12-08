@@ -31,14 +31,7 @@
 
 \begin{document}
 \maketitle
-\vspace{-2em}
-
-\paragraph{Team member and contributions.} Arkaprava Gupta (sole team member) carried out all parts of the project:
-the problem formulation, the extensions of the Daisy analyser, the reduction and search methods, the simulated data
-and experimental setup, all experiments, and this report.
-
-\paragraph{Overlap with other courses or research.} \textcolor{red}{[To be completed by the author: state any overlap
-with other courses or with ongoing research.]}
+\vspace{-1em}
 
 \begin{abstract}
 \noindent Brain-computer interfaces (BCIs) compute spectral features of neural recordings under tight power and area
@@ -142,7 +135,8 @@ largest error seen is 2--14\% of the proven bound.
 \coordinate (bl) at ([yshift=3mm]s1.north west); \coordinate (br) at ([yshift=3mm]s4.north east);
 \draw (bl) -- (br);                                                      % one bar over all four steps
 \foreach \st in {s1, s2, s3, s4} \draw (\st.north) -- (\st.north |- bl);
-\draw[<->] (daisy.south) -- node[right, font=\scriptsize, align=left] {candidate designs\\$\leftrightarrow$ proven bounds} (daisy.south |- bl);
+\draw[->] ([xshift=-6mm]daisy.south |- bl) -- node[left, font=\scriptsize] {candidate design} ([xshift=-6mm]daisy.south);
+\draw[->] ([xshift=6mm]daisy.south) -- node[right, font=\scriptsize] {proven bound} ([xshift=6mm]daisy.south |- bl);
 \draw[->] (rs.south) |- ([yshift=4mm]rng.north) -- (rng.north);   % measured on the downsampled data
 \draw[->] (rng) -- (daisy); \draw[->] (tol) -- (daisy); \draw[->] (fft) -- (daisy);
 \end{tikzpicture}
