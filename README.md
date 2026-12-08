@@ -12,7 +12,7 @@ one.
 ## Quick start (about 20 minutes, no recordings needed)
 
 ```bash
-git clone <this repository> && cd fft-bci-precision
+git clone https://github.com/arkapravag/fft-bci-precision.git && cd fft-bci-precision
 ./reproduce.sh quick
 ```
 
