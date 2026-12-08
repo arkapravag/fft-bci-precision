@@ -18,7 +18,16 @@ VAR = {'strict': ('Strict', '-'), 'practical': ('Practical', '--')}
 NS = (8, 16, 32)
 TOL = {v: {n: json.load(open(f'{K}/tol_{v}_{n}.json')) for n in NS} for v in VAR}
 SRCH = {v: {n: json.load(open(f'{K}/ann_{n}_{TOL[v][n]["pick"]}_{v}.json')) for n in NS} for v in VAR}
-def save(fig, name): fig.savefig(f'{OUT}/{name}.pdf', bbox_inches='tight'); plt.close(fig); print('wrote', name)
+SLIDES = os.environ.get('SLIDES') == '1'                                # slide versions: Calibri-metric font, larger text, PNG
+if SLIDES:
+    OUT = f'{R}/paper/slide_figs'; os.makedirs(OUT, exist_ok=True)
+    plt.rcParams.update({k: v * 1.35 for k, v in plt.rcParams.items() if k in ('font.size', 'axes.titlesize', 'axes.labelsize',
+                         'legend.fontsize', 'xtick.labelsize', 'ytick.labelsize')})
+    plt.rcParams.update({'font.family': 'sans-serif', 'font.sans-serif': ['Carlito', 'Calibri', 'DejaVu Sans']})
+def save(fig, name):
+    if SLIDES: fig.savefig(f'{OUT}/{name}.png', bbox_inches='tight', dpi=220)
+    else: fig.savefig(f'{OUT}/{name}.pdf', bbox_inches='tight')
+    plt.close(fig); print('wrote', name)
 
 # ---------------------------------------------------------------- 1 resampling: filter response and an example trace
 if os.path.exists(f'{R}/precision/raw/raw_0.h5'):                  # needs the recordings (not used in the report)
@@ -70,9 +79,10 @@ for a, N in zip(ax, NS):
             m = TOL[v][N]['rules'][md]['m']; a.plot(m, max(S[md][str(m)].values()), 'o', mfc='white', mec=c, ms=5, mew=1.1)
     for v, (vn, ls) in VAR.items():
         a.axhline(TOL[v][N]['tol'], color='black', lw=0.9, ls=ls)
-        a.text(39.5, TOL[v][N]['tol'] * (1.5 if v == 'practical' else 0.45), f'{vn} {TOL[v][N]["tol"]:.3g} µV', fontsize=6.5, ha='right', va='center')
+        a.text(39.5, TOL[v][N]['tol'] * (1.5 if v == 'practical' else 0.45), f'{vn} {TOL[v][N]["tol"]:.3g}', fontsize=6.5, ha='right', va='center')
     a.set_xlim(4, 40); a.set_ylim(1e-6, 1e4); a.set_xlabel('Fraction bits m (every unit)'); a.set_title(f'FFT{N}')
-ax[0].set_ylabel('Proven worst-case error (µV)'); ax[0].legend(frameon=False, loc='upper right', bbox_to_anchor=(1.0, 0.82))
+ax[0].set_ylabel('Proven worst-case error')
+fig.legend(*ax[0].get_legend_handles_labels(), frameon=False, ncol=3, loc='upper center', bbox_to_anchor=(0.5, 1.12))   # above the panels
 save(fig, 'frac')
 
 # ---------------------------------------------------------------- 4 exponent sweep
@@ -87,9 +97,24 @@ for a, N in zip(ax, NS):
     a.axvspan(2.5, 4.5, color='#c0392b', alpha=0.12, lw=0); a.text(3.5, a.get_ylim()[1] * 0.9 if False else 0, '', fontsize=6)
     a.set_xlim(8.3, 2.7); a.set_xticks(range(8, 2, -1)); a.set_xlabel('Exponent bits e'); a.set_title(f'FFT{N}')
     a.text(3.6, 0.5, 'overflow', transform=a.get_xaxis_transform(), ha='center', rotation=90, fontsize=6.5, color='#c0392b')
-ax[0].set_ylabel('Proven worst-case error (µV)')
+ax[0].set_ylabel('Proven worst-case error')
 fig.legend(*ax[0].get_legend_handles_labels(), frameon=False, ncol=6, loc='upper center', bbox_to_anchor=(0.5, 1.10), fontsize=6.5)
 save(fig, 'exp')
+if SLIDES:                                                               # FFT8 alone, for the slides
+    fig, a = plt.subplots(figsize=(4.6, 2.9))
+    for v, (vn, ls) in VAR.items():
+        for md, (nm, c) in RULE.items():
+            ex = TOL[v][8]['rules'][md]['exp']; es = [e for e in range(8, 2, -1) if ex[str(e)] != 'overflow']
+            wide = md == 'rne'                                          # rounding drawn wide underneath: truncation coincides with it
+            a.plot(es, [ex[str(e)] for e in es], color=c, ls=ls, marker='o', ms=7 if wide else 3.5, lw=4 if wide else 1.4,
+                   zorder=1 if wide else 2, label=f'{nm}, {vn.lower()}')
+        a.axhline(TOL[v][8]['tol'], color='black', lw=0.8, ls=ls)
+        a.text(7.9, TOL[v][8]['tol'], f'{vn} tolerance', va='bottom', ha='left')
+    a.axvspan(2.5, 4.5, color='#c0392b', alpha=0.12, lw=0)
+    a.text(3.5, 0.5, 'overflow', transform=a.get_xaxis_transform(), ha='center', rotation=90, color='#c0392b')
+    a.set_xlim(8.3, 2.7); a.set_xticks(range(8, 2, -1)); a.set_xlabel('Exponent bits e'); a.set_ylabel('Proven worst-case error')
+    a.legend(frameon=False, loc='upper left', bbox_to_anchor=(1.0, 1.0))
+    save(fig, 'exp8')
 
 # ---------------------------------------------------------------- 5 bits per design (both variants)
 fig, axs = plt.subplots(2, 3, figsize=(7.0, 3.6))
@@ -111,7 +136,7 @@ for r, v in enumerate(VAR):
             a.text(b + T['float32'] * 0.02, y[i], f'{b}' + (f'  (−{round(100 * (1 - b / T["float32"]))}%)' if i == best else ''),
                    va='center', fontsize=6, fontweight='bold' if i == best else 'normal')
         a.set_yticks(y); a.set_yticklabels([nm for nm, _, _ in rows] if N == 8 else [])
-        a.set_xlim(0, T['float32'] * 1.32); a.set_title(f'FFT{N}, {VAR[v][0].lower()} (τ = {T["tol"]:.3g} µV)')
+        a.set_xlim(0, T['float32'] * 1.32); a.set_title(f'FFT{N}, {VAR[v][0].lower()} (τ = {T["tol"]:.3g})')
 fig.supxlabel('Total bits (unit result registers and twiddle ROM words)', fontsize=8)
 fig.tight_layout(); save(fig, 'bars')
 
@@ -146,7 +171,7 @@ if os.path.exists(f'{K}/simcheck_tol.json'):
         ax.plot([i - 0.4, i + 0.4], [r['tol']] * 2, color='black', lw=0.9, label=('tolerance τ' if i == 0 else None))
         lab.append(f'{N}{"B" if d == "band only" else "S"}')
     ax.set_xticks(xs); ax.set_xticklabels(lab, fontsize=6); ax.set_yscale('log')
-    ax.set_ylabel('Worst error over kept outputs (µV)'); ax.set_xlabel('FFT size, B = band only, S = after search')
+    ax.set_ylabel('Worst error over kept outputs'); ax.set_xlabel('FFT size, B = band only, S = after search')
     ax.text(2.5, 1.5, 'strict', ha='center', fontsize=7); ax.text(8.5, 1.5, 'practical', ha='center', fontsize=7)
     ax.set_ylim(2e-3, 3); ax.legend(frameon=False, fontsize=6, ncol=3, loc='upper center', bbox_to_anchor=(0.5, 1.15))
     save(fig, 'simcheck')

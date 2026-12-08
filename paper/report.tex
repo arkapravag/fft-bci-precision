@@ -22,7 +22,7 @@
 \usepackage{enumitem}
 \setlist{itemsep=1pt,topsep=3pt}
 
-\newcommand{\uV}{\si{\micro\volt}}          % microvolt
+\newcommand{\uV}{\si{\micro\volt}}          % microvolt (inputs only; FFT outputs and their errors are unitless)
 \newcommand{\fb}[3]{\ensuremath{\mathsf{F}\langle #1, #2, \mathit{#3}\rangle}}   % float format <m, e, rule>
 
 \title{Formally Verified Precision Reduction of FFT Cores\\for Brain--Computer Interfaces}
@@ -130,14 +130,14 @@ largest error seen is 2--14\% of the proven bound.
 \node[box, right=3mm of fft] (bins) {Bins covering\\0--140 Hz};
 \node[box, right=3mm of bins] (feat) {Band power\\$\rightarrow$ decoder};
 \draw[->] (rec) -- (rs); \draw[->] (rs) -- (fft); \draw[->] (fft) -- (bins); \draw[->] (bins) -- (feat);
-\node[hl, below=6mm of rs] (rng) {Input range\\$[-215.5, 181.0]$ \uV};
-\node[hl, below=6mm of bins] (tol) {Tolerance $\tau_N$\\from recording noise};
-\node[an, below=6mm of fft, minimum width=34mm] (daisy) {Daisy: proven worst-case\\error of every kept output};
-\node[an, below=8mm of daisy, minimum width=34mm] (red) {Fraction $\rightarrow$ exponent $\rightarrow$ band only
-$\rightarrow$ search};
-\draw[->] (rs) -- (rng); \draw[->] (rng) -- (daisy); \draw[->] (tol) -- (daisy); \draw[->] (fft) -- (daisy);
-\draw[->] ([xshift=-8mm]daisy.south) -- node[left, font=\scriptsize] {bound} ([xshift=-8mm]red.north);
-\draw[<-] ([xshift=8mm]daisy.south) -- node[right, font=\scriptsize] {next design} ([xshift=8mm]red.north);
+\node[an, below=8mm of fft, minimum width=38mm] (daisy) {Daisy: proven worst-case\\error of every kept output};
+\node[hl, left=8mm of daisy] (rng) {Input range\\$[-215.5, 181.0]$ \uV};
+\node[hl, right=8mm of daisy] (tol) {Tolerance $\tau_N$\\from recording noise};
+\node[an, below=7mm of daisy, minimum width=38mm] (red) {Fraction $\rightarrow$ exponent $\rightarrow$\\band only $\rightarrow$ search};
+\draw[->] (rs.south) |- ([yshift=4mm]rng.north) -- (rng.north);   % measured on the downsampled data
+\draw[->] (rng) -- (daisy); \draw[->] (tol) -- (daisy); \draw[->] (fft) -- (daisy);
+\draw[->] ([xshift=-9mm]daisy.south) -- node[left, font=\scriptsize] {bound} ([xshift=-9mm]red.north);
+\draw[<-] ([xshift=9mm]daisy.south) -- node[right, font=\scriptsize] {next design} ([xshift=9mm]red.north);
 \end{tikzpicture}
 \caption{Overview. The measured range of the downsampled data and a tolerance derived from the recording chain define
 what Daisy must prove for every candidate design that the reduction proposes.}
@@ -243,7 +243,7 @@ static analysis.
 \textbf{Bounding the error with Daisy.} For each FFT size we generate one Daisy program from the traced graph, with
 one function per kept output component containing, in hardware order, exactly the operations it depends on, and the
 input range as precondition. Twiddles are written as their exact values in binary64, so Daisy charges the rounding of
-each stored twiddle at its ROM width; we add a bound of about $10^{-12}$~\uV{} for the binary64 literals. We extended
+each stored twiddle at its ROM width; we add a bound of about $10^{-12}$ for the binary64 literals. We extended
 Daisy with (i) per-unit formats $\fb{m}{e}{\rho}$ for any $m$ and $e$, (ii) exact multiplication by $0$ and $\pm 1$,
 as the hardware passes those operands through, and (iii) a persistent runner that keeps the parsed program in memory
 and evaluates one design after another. Daisy refuses a design if any value of any output can exceed its format, so
@@ -350,7 +350,7 @@ noise level errs on the safe side.
 
 \begin{table}[t]
 \centering
-\caption{Error tolerance $\tau_N$ on every kept output (\uV).}
+\caption{Error tolerance $\tau_N$ on every kept output, from the input noise $\sigma$ (\uV).}
 \label{tab:tol}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
@@ -396,7 +396,7 @@ stage, values twice as large), the tolerance only by $\sqrt 2$.
 \begin{table}[t]
 \centering
 \caption{Uniform fraction width $m^\star_\rho$ (rounding / truncation / SPIRAL) and the proven error of the full core
-with rounding at that width (\uV).}
+with rounding at that width.}
 \label{tab:frac}
 \begin{tabular}{@{}llrrr@{}}
 \toprule
@@ -413,8 +413,7 @@ with rounding at that width (\uV).}
 
 \textbf{Exponent bits.} For every size, rule and tolerance the smallest exponent is 5 bits
 (Fig.~\ref{fig:exp}, Appendix~\ref{app:more}). At $e = 4$ the largest value is just below 256, while outputs reach
-$N \cdot \SI{215.5}{\micro\volt}$, so Daisy refuses every design. At $e = 5$ the format reaches about 65\,500, and the
-smallest normal number, $2^{-14}$~\uV, is far below any value that matters, so the rounding and truncation bounds do not
+$N \times 215.5$ (1724 for FFT8), so Daisy refuses every design. At $e = 5$ the format reaches about 65\,500, and the smallest normal number, $2^{-14}$, is far below any value that matters, so the rounding and truncation bounds do not
 change at all. Only the SPIRAL bound rises slightly, because its units flush tiny values to zero. Three bits are saved
 on every word.
 
@@ -447,7 +446,7 @@ final proven error and the search time (not recorded for strict FFT8).}
 \label{tab:search}
 \begin{tabular}{@{}llrrrrr@{}}
 \toprule
-& FFT & Uniform & Greedy & Final & Bound (\uV) & Time \\
+& FFT & Uniform & Greedy & Final & Bound & Time \\
 \midrule
 \multirow{3}{*}{Strict} & 8  & 400  & 392  & 392  & 0.1094 & -- \\
 & 16 & 777  & 765  & 765  & 0.1563 & 16 min \\
@@ -492,7 +491,7 @@ lies inside its bound, at 10--14\% of it for FFT8, 4--6\% for FFT16 and 2--4\% f
 every rounding error has its worst sign and size at once for the worst in-range input, while real windows stay away
 from the range limits and their errors partly cancel; with more rounding errors, a larger FFT is even less likely to
 align them all. The searched designs come closer to their bounds than the band-only ones (0.0129 against
-0.0092~\uV{} for strict FFT8), as the search spends the headroom.
+0.0092 for strict FFT8), as the search spends the headroom.
 
 \begin{figure}[t]
 \centering
@@ -509,7 +508,7 @@ align them all. The searched designs come closer to their bounds than the band-o
 
 \textbf{Where it gains little.} The per-unit search saves only 1.1--2.8\% of the band-only bits. Since every bit halves
 the bound, the uniform design leaves at most a factor of two of headroom, often much less (strict FFT32: 0.2103 against
-0.2252~\uV). The error is also spread evenly over the units of a stage, so no unit dominates and the landscape is
+0.2252). The error is also spread evenly over the units of a stage, so no unit dominates and the landscape is
 nearly separable: the setting in which greedy descent is near-optimal and annealing has little room.
 
 \textbf{Where it fails or does not apply.} Four exponent bits always overflow, so range, not precision, sets the
