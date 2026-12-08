@@ -133,14 +133,22 @@ largest error seen is 2--14\% of the proven bound.
 \node[an, below=8mm of fft, minimum width=38mm] (daisy) {Daisy: proven worst-case\\error of every kept output};
 \node[hl, left=8mm of daisy] (rng) {Input range\\$[-215.5, 181.0]$ \uV};
 \node[hl, right=8mm of daisy] (tol) {Tolerance $\tau_N$\\from recording noise};
-\node[an, below=7mm of daisy, minimum width=38mm] (red) {Fraction $\rightarrow$ exponent $\rightarrow$\\band only $\rightarrow$ search};
+% the four reduction steps run once, left to right; each step has Daisy prove the candidates it proposes
+\node[an, below=13mm of daisy, xshift=-51mm, text width=24mm] (s1) {Step 1\\fraction width};
+\node[an, right=4mm of s1, text width=24mm] (s2) {Step 2\\exponent width};
+\node[an, right=4mm of s2, text width=24mm] (s3) {Step 3\\band only};
+\node[an, right=4mm of s3, text width=24mm] (s4) {Step 4\\per-unit search};
+\draw[->] (s1) -- (s2); \draw[->] (s2) -- (s3); \draw[->] (s3) -- (s4);
+\coordinate (bl) at ([yshift=3mm]s1.north west); \coordinate (br) at ([yshift=3mm]s4.north east);
+\draw (bl) -- (br);                                                      % one bar over all four steps
+\foreach \st in {s1, s2, s3, s4} \draw (\st.north) -- (\st.north |- bl);
+\draw[<->] (daisy.south) -- node[right, font=\scriptsize, align=left] {candidate designs\\$\leftrightarrow$ proven bounds} (daisy.south |- bl);
 \draw[->] (rs.south) |- ([yshift=4mm]rng.north) -- (rng.north);   % measured on the downsampled data
 \draw[->] (rng) -- (daisy); \draw[->] (tol) -- (daisy); \draw[->] (fft) -- (daisy);
-\draw[->] ([xshift=-9mm]daisy.south) -- node[left, font=\scriptsize] {bound} ([xshift=-9mm]red.north);
-\draw[<-] ([xshift=9mm]daisy.south) -- node[right, font=\scriptsize] {next design} ([xshift=9mm]red.north);
 \end{tikzpicture}
 \caption{Overview. The measured range of the downsampled data and a tolerance derived from the recording chain define
-what Daisy must prove for every candidate design that the reduction proposes.}
+what Daisy must prove. The four reduction steps run once, in order; within each step, every candidate design the step
+proposes is proven by Daisy, and the bounds decide which candidate the step keeps.}
 \label{fig:overview}
 \end{figure}
 
@@ -252,6 +260,9 @@ a proven bound is also a proof of no overflow.
 \subsection{Four-Step Reduction}
 \label{sec:steps}
 
+The four steps run once, in order, and each starts from the design the previous one returns. Within a step, every
+candidate design is proven by Daisy, and the bounds decide which candidate the step keeps.
+
 \textbf{Step 1: fraction bits.} For each rule, every unit and ROM gets the same width $m$, and Daisy bounds the error
 for $m = 4, \ldots, 52$. The \emph{uniform width} $m^\star_\rho$ is the smallest $m$ whose worst kept output is
 within $\tau_N$. The sweep is tolerance-free, so one sweep per size serves both tolerances.
@@ -286,7 +297,7 @@ The four hints of the introduction \cite{lampson1983hints} shape the design as f
 \textbf{Use static analysis if you can.} A reduced-precision core could be tested on many recordings, but no test
 covers every input an implant will see. Daisy's affine analysis instead bounds the error of every kept output against
 the exact DFT for all inputs in the range, for any per-unit format, in seconds per design. This makes the proof cheap
-enough to sit inside the search loop rather than being a final check.
+enough to check every candidate a step proposes, rather than only the final design.
 
 \textbf{Safety first.} Every decision errs towards the guarantee. Only designs with a proven bound count as results;
 the greedy descent and annealing are untrusted proposers, so annealing can pass through designs that fail the
