@@ -1,0 +1,9 @@
+{
+ "N": 16,
+ "beats": 8,
+ "latency": 151,
+ "next_out_cycle": 157,
+ "first_output_cycle": 158,
+ "frame_cycles": 170,
+ "rtl": "spiral-dft16-float32-r2-w2.v (SPIRAL output, copied to dut.v)"
+}

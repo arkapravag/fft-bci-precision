@@ -1,0 +1,1 @@
+{"n_exc": 6, "n_inh": 3, "f_exc": 9.292, "f_inh": 16.275, "process": "gamma", "min_amp": 31.087, "noise_level": 8.973, "noise_mode": "uncorrelated", "noise_color": true, "modulation": "none", "bursting": false, "seed": 1190926498}

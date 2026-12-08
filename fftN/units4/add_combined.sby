@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 13
+timeout 7200
+[engines]
+smtbmc --nopresat yices
+smtbmc --nopresat boolector
+[script]
+read -formal fpunits.v
+read -formal -sv -D KA=512 unit_add_combined.sv
+prep -top unit_add_combined
+[files]
+fpunits.v
+unit_add_combined.sv

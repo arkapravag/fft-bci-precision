@@ -1,0 +1,487 @@
+% refs.bib : bibliography for paper/main.tex. Every entry below was checked against the publisher page,
+% the PubMed Central record or the document itself (December 2026), except where a note says otherwise.
+
+% ---------------------------------------------------------------- simulator and its models
+@article{buccino2021mearec,
+  author  = {Buccino, Alessio Paolo and Einevoll, Gaute Tomas},
+  title   = {{MEArec}: A Fast and Customizable Testbench Simulator for Ground-truth Extracellular Spiking Activity},
+  journal = {Neuroinformatics},
+  year    = {2021},
+  volume  = {19},
+  number  = {1},
+  pages   = {185--204},
+  doi     = {10.1007/s12021-020-09467-7}
+}
+
+@article{markram2015reconstruction,
+  author  = {Markram, Henry and Muller, Eilif and Ramaswamy, Srikanth and Reimann, Michael W. and others},
+  title   = {Reconstruction and Simulation of Neocortical Microcircuitry},
+  journal = {Cell},
+  year    = {2015},
+  volume  = {163},
+  number  = {2},
+  pages   = {456--492},
+  doi     = {10.1016/j.cell.2015.09.029}
+}
+
+@article{hagen2018lfpy,
+  author  = {Hagen, Espen and N{\ae}ss, Solveig and Ness, Torbj{\o}rn V. and Einevoll, Gaute T.},
+  title   = {Multimodal Modeling of Neural Network Activity: Computing {LFP}, {ECoG}, {EEG}, and {MEG} Signals With {LFPy} 2.0},
+  journal = {Frontiers in Neuroinformatics},
+  year    = {2018},
+  volume  = {12},
+  pages   = {92},
+  doi     = {10.3389/fninf.2018.00092}
+}
+
+% ---------------------------------------------------------------- field potentials and their bands
+@article{buzsaki2004oscillations,
+  author  = {Buzs{\'a}ki, Gy{\"o}rgy and Draguhn, Andreas},
+  title   = {Neuronal Oscillations in Cortical Networks},
+  journal = {Science},
+  year    = {2004},
+  volume  = {304},
+  number  = {5679},
+  pages   = {1926--1929},
+  doi     = {10.1126/science.1099745}
+}
+
+@article{buzsaki2012origin,
+  author  = {Buzs{\'a}ki, Gy{\"o}rgy and Anastassiou, Costas A. and Koch, Christof},
+  title   = {The origin of extracellular fields and currents --- {EEG}, {ECoG}, {LFP} and spikes},
+  journal = {Nature Reviews Neuroscience},
+  year    = {2012},
+  volume  = {13},
+  number  = {6},
+  pages   = {407--420},
+  doi     = {10.1038/nrn3241}
+}
+
+@article{ray2011gamma,
+  author  = {Ray, Supratim and Maunsell, John H. R.},
+  title   = {Different Origins of Gamma Rhythm and High-Gamma Activity in Macaque Visual Cortex},
+  journal = {PLoS Biology},
+  year    = {2011},
+  volume  = {9},
+  number  = {4},
+  pages   = {e1000610},
+  doi     = {10.1371/journal.pbio.1000610}
+}
+
+% ---------------------------------------------------------------- LFP decoding studies (sampling rate, FFT features)
+@article{flint2012reaching,
+  author  = {Flint, Robert D. and Lindberg, Eric W. and Jordan, Luke R. and Miller, Lee E. and Slutzky, Marc W.},
+  title   = {Accurate decoding of reaching movements from field potentials in the absence of spikes},
+  journal = {Journal of Neural Engineering},
+  year    = {2012},
+  volume  = {9},
+  number  = {4},
+  pages   = {046006},
+  doi     = {10.1088/1741-2560/9/4/046006}
+}
+
+@article{flint2012muscle,
+  author  = {Flint, Robert D. and Ethier, Christian and Oby, Emily R. and Miller, Lee E. and Slutzky, Marc W.},
+  title   = {Local field potentials allow accurate decoding of muscle activity},
+  journal = {Journal of Neurophysiology},
+  year    = {2012},
+  volume  = {108},
+  number  = {1},
+  pages   = {18--24},
+  doi     = {10.1152/jn.00832.2011}
+}
+
+@article{flint2013longterm,
+  author  = {Flint, Robert D. and Wright, Zachary A. and Scheid, Michael R. and Slutzky, Marc W.},
+  title   = {Long term, stable brain machine interface performance using local field potentials and multiunit spikes},
+  journal = {Journal of Neural Engineering},
+  year    = {2013},
+  volume  = {10},
+  number  = {5},
+  pages   = {056005},
+  doi     = {10.1088/1741-2560/10/5/056005}
+}
+
+@inproceedings{krasoulis2014emg,
+  author    = {Krasoulis, Agamemnon and Hall, Thomas M. and Vijayakumar, Sethu and Jackson, Andrew and Nazarpour, Kianoush},
+  title     = {Generalizability of {EMG} decoding using local field potentials},
+  booktitle = {Proceedings of the 36th Annual International Conference of the IEEE Engineering in Medicine and Biology Society (EMBC)},
+  year      = {2014}
+}
+
+@misc{brainstorm_rawtolfp,
+  author       = {Nasiotis, Konstantinos},
+  title        = {Brainstorm tutorial: Converting raw signals to {LFP}},
+  howpublished = {\url{https://neuroimage.usc.edu/brainstorm/e-phys/RawToLFP}},
+  note         = {Accessed December 2026}
+}
+
+% ---------------------------------------------------------------- multirate signal processing
+@article{crochiere1981decimation,
+  author  = {Crochiere, Ronald E. and Rabiner, Lawrence R.},
+  title   = {Interpolation and decimation of digital signals --- A tutorial review},
+  journal = {Proceedings of the IEEE},
+  year    = {1981},
+  volume  = {69},
+  number  = {3},
+  pages   = {300--331},
+  doi     = {10.1109/PROC.1981.11969}
+}
+
+@inproceedings{kaiser1974window,
+  author    = {Kaiser, James F.},
+  title     = {Nonrecursive digital filter design using the {$I_0$}-sinh window function},
+  booktitle = {Proceedings of the IEEE International Symposium on Circuits and Systems},
+  year      = {1974},
+  pages     = {20--23}
+}
+
+@article{hogenauer1981cic,
+  author  = {Hogenauer, Eugene B.},
+  title   = {An economical class of digital filters for decimation and interpolation},
+  journal = {IEEE Transactions on Acoustics, Speech, and Signal Processing},
+  year    = {1981},
+  volume  = {29},
+  number  = {2},
+  pages   = {155--162},
+  doi     = {10.1109/TASSP.1981.1163535}
+}
+
+@article{virtanen2020scipy,
+  author  = {Virtanen, Pauli and Gommers, Ralf and Oliphant, Travis E. and Haberland, Matt and Reddy, Tyler and others},
+  title   = {{SciPy} 1.0: fundamental algorithms for scientific computing in {Python}},
+  journal = {Nature Methods},
+  year    = {2020},
+  volume  = {17},
+  pages   = {261--272},
+  doi     = {10.1038/s41592-019-0686-2}
+}
+
+% ---------------------------------------------------------------- recording hardware
+@manual{intan2023rhd2000,
+  organization = {Intan Technologies},
+  title        = {{RHD2000} Series Digital Electrophysiology Interface Chips},
+  note         = {Datasheet, 11 December 2012; updated 8 December 2023},
+  year         = {2023}
+}
+
+@article{siegle2017openephys,
+  author  = {Siegle, Joshua H. and L{\'o}pez, Aar{\'o}n Cuevas and Patel, Yogi A. and Abramov, Kirill and Ohayon, Shay and Voigts, Jakob},
+  title   = {{Open Ephys}: an open-source, plugin-based platform for multichannel electrophysiology},
+  journal = {Journal of Neural Engineering},
+  year    = {2017},
+  volume  = {14},
+  number  = {4},
+  pages   = {045003},
+  doi     = {10.1088/1741-2552/aa5eea}
+}
+
+@article{guo2024psoc,
+  author  = {Guo, Liyuan and Weisse, Annika and Zeinolabedin, Seyed Mohammad Ali and Sch{\"u}ffny, Franz Marcus and Stolba, Marco and Ma, Qier and others},
+  title   = {68-channel highly-integrated neural signal processing {PSoC} with on-chip feature extraction, compression, and hardware accelerators for neuroprosthetics in 22nm {FDSOI}},
+  journal = {Frontiers in Neuroscience},
+  year    = {2024},
+  volume  = {18},
+  pages   = {1432750},
+  doi     = {10.3389/fnins.2024.1432750}
+}
+
+@article{samiei2021bidirectional,
+  author  = {Samiei, Alireza and Hashemi, Hossein},
+  title   = {A Bidirectional Neural Interface {SoC} With Adaptive {IIR} Stimulation Artifact Cancelers},
+  journal = {IEEE Journal of Solid-State Circuits},
+  year    = {2021},
+  volume  = {56},
+  number  = {7},
+  pages   = {2142--2157},
+  doi     = {10.1109/JSSC.2021.3056040}
+}
+
+@article{yang2023deltadeltasigma,
+  author  = {Yang, Xiaolin and Ballini, Marco and Sawigun, Chutham and Hsu, Wei-Yang and Weijers, Jan-Willem and Putzeys, Jan and others},
+  title   = {An {AC}-Coupled 1st-order {$\Delta$}-{$\Delta\Sigma$} Readout {IC} for Area-Efficient Neural Signal Acquisition},
+  journal = {IEEE Journal of Solid-State Circuits},
+  year    = {2023},
+  volume  = {58},
+  number  = {4},
+  pages   = {949--960},
+  doi     = {10.1109/JSSC.2023.3234612}
+}
+
+@article{fathy2022lms,
+  author  = {Fathy, Nader Sherif Kassem and Huang, Jiannan and Mercier, Patrick P.},
+  title   = {A Digitally Assisted Multiplexed Neural Recording System With Dynamic Electrode Offset Cancellation via an {LMS} Interference-Canceling Filter},
+  journal = {IEEE Journal of Solid-State Circuits},
+  year    = {2022},
+  volume  = {57},
+  number  = {3},
+  doi     = {10.1109/JSSC.2021.3116021}
+}
+
+% ---------------------------------------------------------------- quantisation and FFT round-off
+@article{bennett1948spectra,
+  author  = {Bennett, William R.},
+  title   = {Spectra of Quantized Signals},
+  journal = {Bell System Technical Journal},
+  year    = {1948},
+  volume  = {27},
+  number  = {3},
+  pages   = {446--472},
+  doi     = {10.1002/j.1538-7305.1948.tb01340.x}
+}
+
+@book{widrow2008quantization,
+  author    = {Widrow, Bernard and Koll{\'a}r, Istv{\'a}n},
+  title     = {Quantization Noise: Roundoff Error in Digital Computation, Signal Processing, Control, and Communications},
+  publisher = {Cambridge University Press},
+  year      = {2008},
+  doi       = {10.1017/CBO9780511754661}
+}
+
+@article{welch1969fft,
+  author  = {Welch, Peter D.},
+  title   = {A fixed-point fast {Fourier} transform error analysis},
+  journal = {IEEE Transactions on Audio and Electroacoustics},
+  year    = {1969},
+  volume  = {17},
+  number  = {2},
+  pages   = {151--157},
+  doi     = {10.1109/TAU.1969.1162035}
+}
+
+% ---------------------------------------------------------------- FFT generator and analyser
+@article{milder2012spiral,
+  author  = {Milder, Peter and Franchetti, Franz and Hoe, James C. and P{\"u}schel, Markus},
+  title   = {Computer Generation of Hardware for Linear Digital Signal Processing Transforms},
+  journal = {ACM Transactions on Design Automation of Electronic Systems},
+  year    = {2012},
+  volume  = {17},
+  number  = {2},
+  pages   = {15:1--15:33},
+  doi     = {10.1145/2159542.2159547}
+}
+
+@inproceedings{darulova2018daisy,
+  author    = {Darulova, Eva and Izycheva, Anastasiia and Nasir, Fariha and Ritter, Fabian and Becker, Heiko and Bastian, Robert},
+  title     = {Daisy --- Framework for Analysis and Optimization of Numerical Programs (Tool Paper)},
+  booktitle = {Tools and Algorithms for the Construction and Analysis of Systems (TACAS)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {10805},
+  pages     = {270--287},
+  publisher = {Springer},
+  year      = {2018},
+  doi       = {10.1007/978-3-319-89960-2_15}
+}
+
+% ---------------------------------------------------------------- from the project proposal (references [1]-[12])
+@article{saad2025power,
+  author  = {Saad, J. and Evans, A. and Jaoui, I. and Roux-Sibillon, V. and Hardy, E. and Anghel, L.},
+  title   = {Comparison metrics and power trade-offs for {BCI} motor decoding circuit design},
+  journal = {Frontiers in Human Neuroscience},
+  year    = {2025},
+  volume  = {19},
+  pages   = {1547074},
+  doi     = {10.3389/fnhum.2025.1547074}
+}
+
+@article{hazarika2023fft,
+  author  = {Hazarika, J. and Khan, M. T. and Ahamed, S. R. and Nemade, H. B.},
+  title   = {An Efficient Implementation Approach to {FFT} Processor for Spectral Analysis},
+  journal = {IEEE Transactions on Instrumentation and Measurement},
+  year    = {2023},
+  volume  = {72},
+  pages   = {2006613},
+  doi     = {10.1109/TIM.2023.3301891}
+}
+
+@article{chang2008fixed,
+  author  = {Chang, Wei-Hsin and Nguyen, Truong Q.},
+  title   = {On the Fixed-Point Accuracy Analysis of {FFT} Algorithms},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {2008},
+  volume  = {56},
+  number  = {10},
+  pages   = {4673--4682},
+  doi     = {10.1109/TSP.2008.924637}
+}
+
+@article{ma1997fft,
+  author  = {Ma, Yutai},
+  title   = {An Accurate Error Analysis Model for Fast {Fourier} Transform},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {1997},
+  volume  = {45},
+  number  = {6},
+  pages   = {1641--1645},
+  doi     = {10.1109/78.600005}
+}
+
+@article{akbarpour2006dsp,
+  author  = {Akbarpour, Behzad and Tahar, Sofi{\`e}ne},
+  title   = {An Approach for the Formal Verification of {DSP} Designs Using Theorem Proving},
+  journal = {IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems},
+  year    = {2006},
+  volume  = {25},
+  number  = {8},
+  pages   = {1441--1457},
+  doi     = {10.1109/TCAD.2005.857314}
+}
+
+@article{dedinechin2011gappa,
+  author  = {de Dinechin, Florent and Lauter, Christoph and Melquiond, Guillaume},
+  title   = {Certifying the Floating-Point Implementation of an Elementary Function Using {Gappa}},
+  journal = {IEEE Transactions on Computers},
+  year    = {2011},
+  volume  = {60},
+  number  = {2},
+  pages   = {242--253},
+  doi     = {10.1109/TC.2010.128}
+}
+
+@article{solovyev2018fptaylor,
+  author  = {Solovyev, Alexey and Baranowski, Marek S. and Briggs, Ian and Jacobsen, Charles and Rakamari{\'c}, Zvonimir and Gopalakrishnan, Ganesh},
+  title   = {Rigorous Estimation of Floating-Point Round-Off Errors with Symbolic {Taylor} Expansions},
+  journal = {ACM Transactions on Programming Languages and Systems},
+  year    = {2018},
+  volume  = {41},
+  number  = {1},
+  doi     = {10.1145/3230733}
+}
+
+@inproceedings{titolo2024precisa,
+  author    = {Titolo, Laura and Moscato, Mariano and Feliu, Marco A. and Masci, Paolo and Mu{\~n}oz, C{\'e}sar A.},
+  title     = {Rigorous Floating-Point Round-Off Error Analysis in {PRECiSA} 4.0},
+  booktitle = {Formal Methods (FM 2024)},
+  series    = {Lecture Notes in Computer Science},
+  volume    = {14934},
+  pages     = {20--38},
+  year      = {2024},
+  doi       = {10.1007/978-3-031-71177-0_2}
+}
+
+@inproceedings{chiang2017fptuner,
+  author    = {Chiang, Wei-Fan and Baranowski, Mark and Briggs, Ian and Solovyev, Alexey and Gopalakrishnan, Ganesh and Rakamari{\'c}, Zvonimir},
+  title     = {Rigorous Floating-Point Mixed-Precision Tuning},
+  booktitle = {Proceedings of the 44th ACM SIGPLAN Symposium on Principles of Programming Languages (POPL)},
+  pages     = {300--315},
+  year      = {2017},
+  doi       = {10.1145/3009837.3009846}
+}
+
+@article{winandy2025fixed,
+  author  = {Winandy, I. and Dion, A. and Manni, F. and Garoche, P.-L. and Ben Khalifa, D. and Martel, M.},
+  title   = {Automated Fixed-Point Precision Optimization for {FPGA} Synthesis},
+  journal = {IEEE Open Journal of Circuits and Systems},
+  year    = {2025},
+  volume  = {6},
+  pages   = {192--204},
+  doi     = {10.1109/OJCAS.2025.3580744}
+}
+
+@article{kellison2025bean,
+  author  = {Kellison, Ariel E. and Zielinski, Laura and Bindel, David and Hsu, Justin},
+  title   = {Bean: A Language for Backward Error Analysis},
+  journal = {Proceedings of the ACM on Programming Languages},
+  year    = {2025},
+  volume  = {9},
+  number  = {PLDI},
+  doi     = {10.1145/3729324}
+}
+
+% ---------------------------------------------------------------- method
+@article{darulova2017reals,
+  author  = {Darulova, Eva and Kuncak, Viktor},
+  title   = {Towards a Compiler for Reals},
+  journal = {ACM Transactions on Programming Languages and Systems},
+  year    = {2017},
+  volume  = {39},
+  number  = {2},
+  pages   = {8:1--8:28},
+  doi     = {10.1145/3014426}
+}
+
+@article{defigueiredo2004affine,
+  author  = {de Figueiredo, Luiz Henrique and Stolfi, Jorge},
+  title   = {Affine Arithmetic: Concepts and Applications},
+  journal = {Numerical Algorithms},
+  year    = {2004},
+  volume  = {37},
+  pages   = {147--158},
+  doi     = {10.1023/B:NUMA.0000049462.70970.b6}
+}
+
+@misc{ieee754,
+  author       = {{IEEE}},
+  title        = {{IEEE} Standard for Floating-Point Arithmetic},
+  howpublished = {IEEE Std 754-2019},
+  year         = {2019},
+  doi          = {10.1109/IEEESTD.2019.8766229}
+}
+
+@article{kirkpatrick1983annealing,
+  author  = {Kirkpatrick, S. and Gelatt, C. D. and Vecchi, M. P.},
+  title   = {Optimization by Simulated Annealing},
+  journal = {Science},
+  year    = {1983},
+  volume  = {220},
+  number  = {4598},
+  pages   = {671--680},
+  doi     = {10.1126/science.220.4598.671}
+}
+
+@misc{symbiyosys,
+  author       = {{YosysHQ}},
+  title        = {{SymbiYosys}: front-end for {Yosys}-based formal verification flows},
+  howpublished = {\url{https://github.com/YosysHQ/sby}},
+  note         = {Accessed December 2026}
+}
+
+@article{yuste2017ethics,
+  author  = {Rafael Yuste and Sara Goering and others},
+  title   = {Four ethical priorities for neurotechnologies and {AI}},
+  journal = {Nature},
+  volume  = {551},
+  number  = {7679},
+  pages   = {159--163},
+  year    = {2017},
+  doi     = {10.1038/551159a}
+}
+
+@article{ienca2017neurorights,
+  author  = {Marcello Ienca and Roberto Andorno},
+  title   = {Towards new human rights in the age of neuroscience and neurotechnology},
+  journal = {Life Sciences, Society and Policy},
+  volume  = {13},
+  number  = {5},
+  year    = {2017},
+  doi     = {10.1186/s40504-017-0050-1}
+}
+
+@misc{fda2021bci,
+  author       = {{U.S. Food and Drug Administration}},
+  title        = {Implanted Brain-Computer Interface ({BCI}) Devices for Patients with Paralysis or Amputation --
+                  Non-clinical Testing and Clinical Considerations},
+  howpublished = {Guidance for Industry and Food and Drug Administration Staff},
+  year         = {2021}
+}
+
+@misc{iec62304,
+  author       = {{International Electrotechnical Commission}},
+  title        = {{IEC} 62304: Medical device software -- Software life cycle processes},
+  howpublished = {Edition 1.1 (2006 + Amendment 1, 2015)},
+  year         = {2015}
+}
+
+@misc{iso14708,
+  author       = {{International Organization for Standardization}},
+  title        = {{ISO} 14708-1: Implants for surgery -- Active implantable medical devices -- Part 1: General
+                  requirements for safety, marking and for information to be provided by the manufacturer},
+  year         = {2014}
+}
+
+@misc{spiral_dftgen,
+  author       = {{SPIRAL Project}},
+  title        = {{DFT/FFT} {IP} Core Generator},
+  howpublished = {\url{https://www.spiral.net/hardware/dftgen.html}},
+  note         = {Generated cores are licensed for internal, non-commercial research use only}
+}

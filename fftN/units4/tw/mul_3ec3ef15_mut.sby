@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 10
+timeout 7200
+[engines]
+smtbmc --nopresat yices
+smtbmc --nopresat boolector
+[script]
+read -formal fpunits.v
+read -formal -sv -D TWV=31'h3ec3ef15 unit_mulc_combined_mut.sv
+prep -top unit_mulc_combined_mut
+[files]
+fpunits.v
+unit_mulc_combined_mut.sv

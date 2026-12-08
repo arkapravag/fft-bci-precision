@@ -1,0 +1,1 @@
+{"n_exc": 5, "n_inh": 3, "f_exc": 6.243, "f_inh": 14.304, "process": "poisson", "min_amp": 52.351, "noise_level": 7.705, "noise_mode": "distance-correlated", "noise_color": true, "modulation": "electrode", "bursting": true, "seed": 624057098}

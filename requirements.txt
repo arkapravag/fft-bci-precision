@@ -1,0 +1,7 @@
+# Python packages (tested with Python 3.13)
+numpy>=1.26
+scipy>=1.11
+h5py>=3.10
+matplotlib>=3.8
+# only for regenerating the recordings (./reproduce.sh data)
+MEArec==1.11.0

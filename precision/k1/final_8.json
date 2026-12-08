@@ -1,0 +1,39 @@
+{
+ "words": 28,
+ "removed_units": [
+  "add9289",
+  "m9467",
+  "m9496",
+  "sub9319",
+  "sub9569",
+  "sub9584",
+  "sub9841",
+  "sub9856"
+ ],
+ "removed_words": 8,
+ "float64": 1792,
+ "float32": 896,
+ "rules": {
+  "rne": {
+   "m": 14,
+   "full": 560,
+   "band": 400,
+   "full_bound": 0.09375000000114841,
+   "band_bound": 0.09375000000114841
+  },
+  "trunc": {
+   "m": 15,
+   "full": 588,
+   "band": 420,
+   "full_bound": 0.09375000000114841,
+   "band_bound": 0.09375000000114841
+  },
+  "spiral": {
+   "m": 16,
+   "full": 616,
+   "band": 440,
+   "full_bound": 0.0749988336187222,
+   "band_bound": 0.0749988336187222
+  }
+ }
+}

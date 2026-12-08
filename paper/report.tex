@@ -1,0 +1,811 @@
+% report.tex : course project report (12 pt, 1-inch margins, 10-12 pages of main text).
+% Build: latexmk -pdf report.tex  (or pdflatex report; bibtex report; pdflatex report; pdflatex report).
+% Figures: figs/{frac,exp,bars,stages,simcheck}.pdf from make_figs.py. Numbers: precision/k1/*.json.
+\documentclass[12pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}           % 1-inch margins
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}                % equations
+\usepackage{graphicx}                       % figures
+\usepackage{booktabs}                       % tables
+\usepackage{multirow}                       % merged table cells
+\usepackage{siunitx}                        % units
+\sisetup{detect-all, range-phrase = --, range-units = single}
+\usepackage{xcolor}
+\usepackage{tikz}                           % overview figure
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[ruled,linesnumbered,vlined]{algorithm2e}   % algorithms (appendix)
+\usepackage[numbers,sort&compress]{natbib}  % numeric citations
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt}
+
+\newcommand{\uV}{\si{\micro\volt}}          % microvolt
+\newcommand{\fb}[3]{\ensuremath{\mathsf{F}\langle #1, #2, \mathit{#3}\rangle}}   % float format <m, e, rule>
+
+\title{Formally Verified Precision Reduction of FFT Cores\\for Brain--Computer Interfaces}
+\author{Arkaprava Gupta\\ \texttt{arka@cs.unc.edu}}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-2em}
+
+\paragraph{Team member and contributions.} Arkaprava Gupta (sole team member) carried out all parts of the project:
+the problem formulation, the extensions of the Daisy analyser, the reduction and search methods, the simulated data
+and experimental setup, all experiments, and this report.
+
+\paragraph{Overlap with other courses or research.} \textcolor{red}{[To be completed by the author: state any overlap
+with other courses or with ongoing research.]}
+
+\begin{abstract}
+\noindent Brain--computer interfaces (BCIs) compute spectral features of neural recordings under tight power and area
+budgets, and lowering arithmetic precision is a direct way of saving hardware. Testing a reduced-precision design on
+recordings, however, cannot rule out larger errors on other inputs. We reduce the precision of every adder,
+subtractor, multiplier and twiddle memory of SPIRAL-generated 8-, 16- and 32-point FFT cores while \emph{proving},
+with the static analyser Daisy, that the error of every output covering \SIrange{0}{140}{\hertz} stays below a
+tolerance for all inputs in range. The input range is measured on simulated MEArec recordings downsampled to
+\SI{1}{\kilo\hertz}, and each FFT size receives a tolerance equal to the noise the recording chain already puts into
+its outputs. The reduction has four steps: a uniform fraction width, a shared exponent width, removal of arithmetic
+that cannot reach the band, and a per-unit search by greedy descent and simulated annealing. The verified designs
+store 40--56\% fewer bits than the Float32 cores under a strict tolerance and 47--61\% fewer under a practical one.
+Bit-accurate simulation on 200\,000 windows per size confirms every bound.
+\end{abstract}
+
+% =====================================================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Problem and Importance}
+
+BCIs translate neural activity into commands for external devices. A digital pipeline first turns the raw recording
+into features for a decoder, and the Fast Fourier Transform (FFT) is one of its most common blocks, as it provides the
+spectral magnitude and band power of the signal \cite{hazarika2023fft}. In wearable and implanted devices this
+pipeline must run continuously on a small battery and dissipate little heat \cite{saad2025power}. Narrower arithmetic
+is one of the most direct ways of saving area and energy: a narrower adder, multiplier or memory has fewer bits to
+store and switch. However, narrower arithmetic adds error to the features the decoder sees. The FFT is not the final
+output of a BCI, so the relevant question is not how accurately an FFT \emph{can} be computed, but how much accuracy
+the application \emph{needs}, and how few bits can provide it. Since an implant cannot be tested on every signal it
+will see over years of use, the answer should hold for every input, not only for the recordings tested.
+
+The problem we address is therefore: \emph{given a hardware FFT core and the recording chain that feeds it, find the
+cheapest assignment of floating-point formats to its arithmetic units and memories such that the error of every
+output the application uses is proven to stay below a tolerance justified by that recording chain.}
+
+\subsection{Prior Work and its Limitations}
+
+Classical analyses of FFT round-off give statistical models of the average error \cite{welch1969fft,ma1997fft,
+chang2008fixed}, not a bound for every input. Formal verification of FFTs in theorem provers \cite{akbarpour2006dsp}
+and sound error analysers such as Gappa, FPTaylor, Daisy and PRECiSA \cite{dedinechin2011gappa,solovyev2018fptaylor,
+darulova2018daisy,titolo2024precisa} can bound the error of a given program, and precision tuners such as FPTuner
+\cite{chiang2017fptuner} search for mixed-precision assignments under an error constraint. These tools, however,
+choose among a few standard formats, analyse a program rather than the hardware that runs it, and leave the error
+tolerance to the user. Hardware FFTs for BCIs, in turn, choose word lengths for power and area
+\cite{hazarika2023fft,saad2025power} without a formal guarantee on the resulting error.
+
+\subsection{Key Ideas and Systems Principles}
+
+Our approach rests on five ideas. Firstly, a \textbf{sound oracle in the loop}: any heuristic may propose a design,
+but only designs whose bound Daisy proves are accepted, so the search can only cost bits, never safety. Secondly,
+\textbf{requirements derived from the surrounding system}: the input range comes from the downsampled recordings, the
+outputs that matter from the band of interest, and the tolerance from the noise of the converter and amplifier.
+Thirdly, \textbf{separation of range and precision}: the exponent (range) and the fraction (precision) are reduced
+separately, and Daisy refuses any design in which a value can overflow. Fourthly, \textbf{do only the work the
+application needs}: as in cone-of-influence reduction in hardware verification, arithmetic that cannot reach a kept
+output is removed rather than narrowed. Lastly, \textbf{coarse-to-fine reduction with parallel evaluation}: cheap
+uniform steps come first, and the expensive per-unit search starts close to the tolerance, with independent
+candidates evaluated by parallel, persistent Daisy processes.
+
+\subsection{Contributions}
+
+\begin{enumerate}
+\item A verification pipeline for SPIRAL streaming FFT cores \cite{milder2012spiral}: the operation graph traced from
+the generated Verilog is translated into a Daisy program, and Daisy is extended with per-unit floating-point formats of
+any fraction and exponent width and three rounding rules, one of which models the SPIRAL units with error rules proven
+on their RTL.
+\item An application-derived setup: the sampling frequency, the band, the bounded outputs, the input range measured
+on downsampled MEArec \cite{buccino2021mearec} recordings, and a tolerance per FFT size from the recording noise.
+\item A four-step reduction (fraction, exponent, band-only core, per-unit search with greedy descent and simulated
+annealing), its evaluation against the Float32 cores, and a bit-accurate simulation check of every bound.
+\end{enumerate}
+
+\subsection{Summary of Results}
+
+The verified designs store 40--56\% fewer bits than the original Float32 cores when the FFT may add no more error than
+the converter's own rounding (strict tolerance), and 47--61\% fewer when it may add a tenth of the amplifier noise
+(practical tolerance). Round-to-nearest is the cheapest rule, five exponent bits suffice everywhere, and most of the
+saving comes from the uniform and band-only steps; the per-unit search adds 1--3\%. In bit-accurate simulation the
+largest error seen is 2--14\% of the proven bound.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize, >={Stealth[length=2mm]},
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, inner sep=3pt, fill=white},
+  hl/.style={box, fill=blue!7}, an/.style={box, fill=orange!10}]
+\node[box] (rec) {MEArec recordings\\32 kHz, 32 channels};
+\node[box, right=3mm of rec] (rs) {Downsampling\\$\div 32$};
+\node[box, right=3mm of rs] (fft) {SPIRAL FFT core\\$N = 8, 16, 32$};
+\node[box, right=3mm of fft] (bins) {Bins covering\\0--140 Hz};
+\node[box, right=3mm of bins] (feat) {Band power\\$\rightarrow$ decoder};
+\draw[->] (rec) -- (rs); \draw[->] (rs) -- (fft); \draw[->] (fft) -- (bins); \draw[->] (bins) -- (feat);
+\node[hl, below=6mm of rs] (rng) {Input range\\$[-215.5, 181.0]$ \uV};
+\node[hl, below=6mm of bins] (tol) {Tolerance $\tau_N$\\from recording noise};
+\node[an, below=6mm of fft, minimum width=34mm] (daisy) {Daisy: proven worst-case\\error of every kept output};
+\node[an, below=8mm of daisy, minimum width=34mm] (red) {Fraction $\rightarrow$ exponent $\rightarrow$ band only
+$\rightarrow$ search};
+\draw[->] (rs) -- (rng); \draw[->] (rng) -- (daisy); \draw[->] (tol) -- (daisy); \draw[->] (fft) -- (daisy);
+\draw[->] ([xshift=-8mm]daisy.south) -- node[left, font=\scriptsize] {bound} ([xshift=-8mm]red.north);
+\draw[<-] ([xshift=8mm]daisy.south) -- node[right, font=\scriptsize] {next design} ([xshift=8mm]red.north);
+\end{tikzpicture}
+\caption{Overview. The measured range of the downsampled data and a tolerance derived from the recording chain define
+what Daisy must prove for every candidate design that the reduction proposes.}
+\label{fig:overview}
+\end{figure}
+
+% =====================================================================================================
+\section{Background}
+\label{sec:background}
+
+\textbf{Spectral features in BCIs.} Cortical oscillations are divided into bands from delta (below \SI{4}{\hertz})
+through theta, alpha, beta and gamma \cite{buzsaki2004oscillations}. Above about \SI{80}{\hertz}, high-gamma activity
+is broadband and closely tied to local spiking \cite{ray2011gamma}, which makes it informative for decoding. The local
+field potential (LFP) that carries these bands arises mainly from synaptic and transmembrane currents
+\cite{buzsaki2012origin}, and intracortical decoders use the power in several bands as features
+\cite{flint2012muscle,flint2013longterm}. A band's power is computed from the FFT bins that cover it, so only those
+bins need to be accurate.
+
+\textbf{FFT hardware.} An $N$-point FFT computes $X[k] = \sum_{n=0}^{N-1} x[n]\, e^{-2\pi i k n / N}$ in $\log_2 N$
+stages of butterflies (an addition and a subtraction), with multiplications by twiddle factors $e^{-2\pi i k / N}$
+between stages. SPIRAL \cite{milder2012spiral} generates FFT hardware from a formula description of the transform.
+Its \emph{streaming} cores take a fixed number of samples per clock cycle and reuse every physical adder, subtractor
+and multiplier for several operations, with twiddle factors stored in read-only memories (ROMs).
+
+\textbf{Floating-point formats.} A binary floating-point number has a sign bit, $e$ exponent bits and $m$ fraction
+bits. The exponent sets the range: normal numbers lie between $2^{2-2^{e-1}}$ and just below $2^{2^{e-1}}$, and
+smaller values become subnormals with reduced precision. The fraction sets the precision: round to nearest (IEEE~754
+\cite{ieee754}) has a relative error of at most $2^{-(m+1)}$, and truncation toward zero at most $2^{-m}$, with no
+rounding logic. Float32 has $e = 8$ and $m = 23$.
+
+\textbf{Sound error analysis.} Daisy \cite{darulova2018daisy} computes sound bounds on the round-off error of a
+finite-precision program against the same program in exact real arithmetic. It tracks the range of every value and
+the error accumulated in it with affine arithmetic \cite{defigueiredo2004affine,darulova2017reals}, which keeps linear
+correlations between values. This matters for the FFT, whose outputs are signed sums of the same inputs: interval
+arithmetic would treat $x - x$ as an interval of width $2|x|$.
+
+% =====================================================================================================
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Error analysis of the FFT.} \citet{welch1969fft} derived statistical models of round-off noise for
+fixed-point FFTs, and later work refined fixed- and floating-point error models \cite{ma1997fft,chang2008fixed}. These
+models identified how error grows with the number of stages, a pattern we also observe, but they describe the expected
+error rather than a bound for every input.
+
+\textbf{Formal verification of finite-precision programs.} \citet{akbarpour2006dsp} modelled floating- and fixed-point
+FFT algorithms in the HOL theorem prover, analysed the accumulation of round-off error, and related the algorithmic
+specification to lower-level hardware. Gappa \cite{dedinechin2011gappa}, FPTaylor \cite{solovyev2018fptaylor}, Daisy
+\cite{darulova2018daisy} and PRECiSA \cite{titolo2024precisa} compute sound bounds on the round-off errors of
+programs. We build on Daisy and extend it with formats and rounding rules that match the hardware.
+
+\textbf{Precision tuning.} FPTuner \cite{chiang2017fptuner} searches formally for mixed-precision assignments under an
+error constraint, choosing among IEEE formats per operation. \citet{winandy2025fixed} used formal error propagation to
+choose variable-specific fixed-point formats for FPGA designs with accuracy guarantees and fewer resources. Backward
+error analysis has recently been given a type system \cite{kellison2025bean}. Our search is closest to these, but
+it works on arbitrary-width floats per physical unit of generated hardware and adds a structural reduction (the
+band-only core).
+
+\textbf{Where this work falls.} Combining formal numerical guarantees, mixed-precision FFT hardware and an
+application-derived requirement for BCI signal processing appears to be much less explored. Our work sits at this
+intersection: the formats match the SPIRAL hardware, one rule's error model is proven on that hardware, and the input
+range and tolerances come from the recording chain of an intracortical BCI.
+
+% =====================================================================================================
+\section{Approach and System Design}
+\label{sec:approach}
+
+\subsection{System Overview and Verification Pipeline}
+\label{sec:pipeline}
+
+Fig.~\ref{fig:overview} shows the system. We trace the operation graph of each SPIRAL core from its Verilog by
+simulation. Every node is one operation of a physical unit, and its \emph{stage} is its depth in the graph. FFT8 has
+24 physical units over 7 stages, FFT16 34 units over 10 stages and FFT32 44 units over 13 stages. Twiddle ROMs feed
+the multipliers of stages 5, 8 and 11 and store 4, 12 and 28 non-trivial words (not $0$ or $\pm 1$). In the original
+cores every unit result and ROM word is Float32, so the cores hold 28, 46 and 72 words, or 896, 1472 and 2304 bits.
+
+\textbf{Design space and cost.} Every unit $u$ and ROM $r$ gets its own format $\fb{m}{e}{\rho}$ with $e$ exponent
+bits, $m$ fraction bits and rounding rule $\rho$. A design is the vector $\mathbf{x}$ of fraction widths, with a shared
+$e$ and $\rho$. Its cost is the number of stored bits,
+\begin{equation}
+  C(\mathbf{x}) = \sum_{u} (1 + e + m_u) + \sum_{r} w_r\,(1 + e + t_r),
+  \label{eq:cost}
+\end{equation}
+where $t_r$ and $w_r$ are the fraction width and word count of ROM $r$. Every bit of a unit's result is a register
+bit and a wire into the next unit, so $C$ is a direct proxy for the datapath width.
+
+\textbf{Rounding rules.} We compare three rules: round to nearest (\emph{rne}), truncation (\emph{trunc}), and
+\emph{SPIRAL}, which models the units as SPIRAL builds them: its adders truncate during alignment and carry and its
+multipliers truncate the product, giving per-operation bounds of $2\,\mathrm{ulp}_m(1+2^{-7})$ for additions and
+$1\,\mathrm{ulp}_m$ for multiplications, plus a tiny flush term. We proved these rules on the Float32 RTL with
+SymbiYosys \cite{symbiyosys} (Appendix~\ref{app:rules}). Twiddle words are always rounded to nearest, offline.
+
+\textbf{Objective.} Let $B_j(\mathbf{x})$ be the proven worst-case absolute error of output component $j$ against
+the exact DFT over all inputs in range, and $\mathcal{J}_N$ the kept components (\S\ref{sec:data}). We seek
+\begin{equation}
+  \min_{\mathbf{x}, e, \rho}\ C(\mathbf{x}) \quad \text{s.t.} \quad \max_{j \in \mathcal{J}_N} B_j(\mathbf{x}) \le
+  \tau_N \text{ and no value overflows its format.}
+  \label{eq:objective}
+\end{equation}
+With 20--47 widths between 2 and 24 bits, exhaustive search is impossible and every evaluation of $B$ is a full
+static analysis.
+
+\textbf{Bounding the error with Daisy.} For each FFT size we generate one Daisy program from the traced graph, with
+one function per kept output component containing, in hardware order, exactly the operations it depends on, and the
+input range as precondition. Twiddles are written as their exact values in binary64, so Daisy charges the rounding of
+each stored twiddle at its ROM width; we add a bound of about $10^{-12}$~\uV{} for the binary64 literals. We extended
+Daisy with (i) per-unit formats $\fb{m}{e}{\rho}$ for any $m$ and $e$, (ii) exact multiplication by $0$ and $\pm 1$,
+as the hardware passes those operands through, and (iii) a persistent runner that keeps the parsed program in memory
+and evaluates one design after another. Daisy refuses a design if any value of any output can exceed its format, so
+a proven bound is also a proof of no overflow.
+
+\subsection{Four-Step Reduction}
+\label{sec:steps}
+
+\textbf{Step 1: fraction bits.} For each rule, every unit and ROM gets the same width $m$, and Daisy bounds the error
+for $m = 4, \ldots, 52$. The \emph{uniform width} $m^\star_\rho$ is the smallest $m$ whose worst kept output is
+within $\tau_N$. The sweep is tolerance-free, so one sweep per size serves both tolerances.
+
+\textbf{Step 2: exponent bits.} At $m^\star_\rho$ we lower the shared exponent from 8 to 3 bits and keep the smallest
+$e$ for which Daisy proves the bound and refuses no value. A narrow exponent can overflow at the top and lose precision
+in subnormals at the bottom; Daisy checks both.
+
+\textbf{Step 3: removing non-essential units.} Only the kept components matter. A unit is removed if it has no path in
+the graph to a kept output (it is outside the band's cone of influence), or if all its values on those paths are
+exactly zero; we find the latter by propagating exact zeros (zero imaginary inputs, zero twiddles) through the program.
+The rest is the \emph{band-only} core. Its bound equals that of the full core, which Daisy confirms by giving removed
+units a 2-bit fraction. We then keep the rule with the cheapest band-only core.
+
+\textbf{Step 4: per-unit search.} Units differ in how much their rounding contributes to the output error, so the last
+step searches the width of every kept unit and ROM (20, 33 and 47 knobs for FFT8, 16 and 32) with two searches.
+\emph{Greedy descent} (Algorithm~\ref{alg:greedy}, Appendix~\ref{app:search}) lowers each knob by one bit in turn,
+evaluates all candidates in parallel, and keeps the feasible one with the \emph{smallest} bound. Every candidate saves
+the same cost, so this leaves the most headroom for later rounds. It stops when no knob can be lowered.
+\emph{Simulated annealing} \cite{kirkpatrick1983annealing} (Algorithm~\ref{alg:anneal}) starts eight chains from the
+greedy design and can trade a bit in one stage for a bit in another, which greedy descent cannot. Its moves are
+stage-aware (single knob, transfer between stages, whole stage, swap, and a \emph{split} that lowers every knob before
+a cut and raises almost as many after it, weighted by measured stage sensitivity), and its energy is the cost plus a
+penalty for exceeding the tolerance and a small term favouring headroom. A final \emph{systematic stage split}
+exhaustively tries the split move around the best design.
+
+\subsection{Principles of Operation}
+\label{sec:principles}
+
+The five ideas of the introduction map directly onto the pipeline. Soundness lives entirely in Daisy: the searches are
+untrusted proposers, so their heuristics can be aggressive (annealing passes through infeasible designs) without
+weakening the guarantee. The steps are ordered from coarse to fine: Steps 1--3 need only tens of analyses and remove
+whole bits and units, and the search starts from a design already close to the tolerance. Range and precision are
+decoupled, so the exponent step cannot silently trade one for the other. The band-only core applies the
+cone-of-influence principle to arithmetic. Finally, Daisy evaluations dominate the run time, and greedy rounds,
+annealing chains and stage splits are all independent, so they run on parallel persistent Daisy processes.
+
+% =====================================================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Evaluation System}
+
+All runs use one workstation (Intel Core i7-10700, 8 cores and 16 threads, \SI{32}{\giga\byte}) with Python for the
+pipeline and the patched Daisy on Java. Greedy descent and the stage split use 12 parallel Daisy processes; annealing
+runs 8 chains of 3000, 1500 and 400 steps for FFT8, 16 and 32, as one evaluation takes longer for larger programs.
+Before reducing precision, we checked that the traced graph and the Daisy program agree with the hardware: the Float32
+cores streamed thousands of frames in Verilator without a mismatch, Daisy's FFT8 arithmetic under the SPIRAL rule was
+bit-exact with the RTL on 620\,000 words, and Daisy's bound for the unchanged FFT8 core was sound and 1.6--2.6 times
+looser than one proven directly on the RTL (Appendix~\ref{app:demo}).
+
+\subsection{Data: Simulated Recordings}
+\label{sec:data}
+
+MEArec \cite{buccino2021mearec} simulates extracellular recordings: it computes the extracellular action potentials
+(templates) of detailed Blue Brain Project layer-5 neurons \cite{markram2015reconstruction} on a probe, using NEURON
+and LFPy \cite{hagen2018lfpy}, then convolves random spike trains with the templates and adds noise. Our 130 templates
+cover 13 cell types at 10 positions on a 32-contact NeuroNexus probe, at \SI{32}{\kilo\hertz}. We generate 768
+recordings of \SI{8}{\second}, with population sizes, firing rates, noise level and colour, modulation and bursting
+drawn at random per recording (Appendix~\ref{app:data}). MEArec's default spike-band filter would remove the low band,
+so it is disabled. MEArec models spikes and noise, not the synaptic currents that dominate real LFP, so the measured
+range describes this simulator.
+
+\textbf{Band, sampling frequency and kept outputs.} LFP decoders use bands such as \SIrange{0}{4}{\hertz},
+\SIrange{7}{20}{\hertz} and \SIrange{70}{115}{\hertz} \cite{flint2012muscle,flint2013longterm,krasoulis2014emg}; we use
+\SIrange{0}{140}{\hertz}, which covers all three. The same studies sample LFP at about \SI{1}{\kilo\hertz}
+\cite{flint2012reaching,flint2012muscle,flint2013longterm,krasoulis2014emg}, and so do we: \SI{32}{\kilo\hertz} /
+\SI{1}{\kilo\hertz} is an integer factor, and all three FFT sizes share one input stream. At \SI{1}{\kilo\hertz} the
+bins are $1000/N$~Hz apart, so FFT8 keeps $X[0..1]$, FFT16 $X[0..2]$ and FFT32 $X[0..4]$; every frequency in the band
+reaches some kept bin with at least 0.64 of full gain. For real inputs the upper half of the spectrum is redundant and
+$X[0]$ is real, so we bound $\operatorname{Re}X[0]$ and both parts of the other kept bins: 3, 5 and 9 components.
+
+\textbf{Downsampling and input range.} We downsample each channel by 32 with a polyphase low-pass resampler
+\cite{virtanen2020scipy}, which leaves the band essentially unchanged. The input range is the most negative and most
+positive \SI{1}{\kilo\hertz} sample over all recordings and channels, widened by \SI{10}{\micro\volt} (about four times
+the amplifier noise \cite{intan2023rhd2000}): $[-215.5, 181.0]$~\uV, with imaginary inputs exactly zero. It is less
+than half the raw range, $[-469.4, 219.3]$~\uV, because spike peaks are brief and mostly above \SI{500}{\hertz}; a
+smaller range means smaller absolute rounding errors. No other input constraint is imposed.
+
+\subsection{Error Tolerances}
+\label{sec:tol}
+
+No study gives an acceptable FFT error for LFP features, so we use a standard rule: the arithmetic should add less
+error than the noise the recording chain already puts into the same output. Independent input noise of standard
+deviation $\sigma$ appears in $\operatorname{Re}X[k]$ and $\operatorname{Im}X[k]$ with standard deviation
+$\sigma\sqrt{N/2}$ (Appendix~\ref{app:tol}), so each FFT size gets
+\begin{equation}
+  \tau_N = \sigma\sqrt{N/2}.
+  \label{eq:tol}
+\end{equation}
+\textbf{Strict:} $\sigma$ is the rounding noise of a 16-bit Intan RHD2000 converter, $\Delta/\sqrt{12}$ with step
+$\Delta = \SI{0.195}{\micro\volt}$ \cite{intan2023rhd2000,widrow2008quantization}; the FFT may add no more error than
+the converter's own rounding. \textbf{Practical:} $\sigma$ is 10\% of the chip's \SI{2.4}{\micro\volt} rms input noise,
+which raises the total noise power by 1\%. Table~\ref{tab:tol} lists both. Comparing a worst-case bound with an rms
+noise level errs on the safe side.
+
+\begin{table}[t]
+\centering
+\caption{Error tolerance $\tau_N$ on every kept output (\uV).}
+\label{tab:tol}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Variant & $\sigma$ (\uV{} rms) & FFT8 & FFT16 & FFT32 \\
+\midrule
+Strict    & $0.195/\sqrt{12} = 0.0563$ & 0.1126 & 0.1592 & 0.2252 \\
+Practical & $0.1 \times 2.4 = 0.24$     & 0.4800 & 0.6788 & 0.9600 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Alternatives and Metrics}
+
+We compare the original Float32 cores with: the three rounding rules; uniform versus per-unit widths; the full core
+versus the band-only core; greedy descent versus simulated annealing; and the strict versus the practical tolerance.
+We report the cost $C$ in stored bits after each step and relative to Float32, and the proven worst-case error of
+the kept outputs. To check the bounds empirically, we simulate every final design bit-accurately (every unit rounded
+to its own width with a 5-bit exponent, subnormals included) on 200\,000 random windows of the downsampled recordings,
+and compare every kept output with the exact DFT of the same window.
+
+% =====================================================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{The Reduction Step by Step}
+
+\textbf{Fraction bits.} Fig.~\ref{fig:frac} shows the proven error against the uniform width. On a log scale every
+curve is a straight line: each extra fraction bit halves the bound, since every rounding error scales with $2^{-m}$
+and the FFT is linear, so errors add without interacting. Truncation has exactly twice the bound of rounding (relative
+error $2^{-m}$ instead of $2^{-(m+1)}$) and needs one more bit; the SPIRAL rule, whose adders can lose two units in the
+last place, needs two more (Table~\ref{tab:frac}). The practical tolerance is about four times looser and saves
+exactly two bits everywhere. The width grows by one bit per doubling of $N$: the bound grows about threefold (one more
+stage, values twice as large), the tolerance only by $\sqrt 2$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/frac}
+\caption{Proven worst-case error of the kept outputs against the uniform fraction width $m$. Horizontal lines: strict
+(solid) and practical (dashed) tolerances; open circles: each rule's uniform width.}
+\label{fig:frac}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Uniform fraction width $m^\star_\rho$ (rounding / truncation / SPIRAL) and the proven error of the full core
+with rounding at that width (\uV).}
+\label{tab:frac}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+& & FFT8 & FFT16 & FFT32 \\
+\midrule
+\multirow{2}{*}{Strict} & $m^\star$ & 14 / 15 / 16 & 15 / 16 / 17 & 16 / 17 / 18 \\
+& bound (rounding) & 0.0938 & 0.1416 & 0.2103 \\
+\midrule
+\multirow{2}{*}{Practical} & $m^\star$ & 12 / 13 / 14 & 13 / 14 / 15 & 14 / 15 / 16 \\
+& bound (rounding) & 0.3750 & 0.5663 & 0.8410 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Exponent bits.} For every size, rule and tolerance the smallest exponent is 5 bits
+(Fig.~\ref{fig:exp}, Appendix~\ref{app:more}). At $e = 4$ the largest value is just below 256, while outputs reach
+$N \cdot \SI{215.5}{\micro\volt}$, so Daisy refuses every design. At $e = 5$ the format reaches about 65\,500, and the
+smallest normal number, $2^{-14}$~\uV, is far below any value that matters, so the rounding and truncation bounds do not
+change at all. Only the SPIRAL bound rises slightly, because its units flush tiny values to zero. Three bits are saved
+on every word.
+
+\textbf{Band-only cores.} Removing units that cannot reach the band removes 8 of 28 words for FFT8, 9 of 46 for FFT16
+and 9 of 72 for FFT32 (29\%, 20\% and 13\%): units feeding only the upper outputs, an adder of zero imaginary parts,
+and multipliers by a zero twiddle. Larger cores keep more bins, so less can be removed. Daisy confirms that every
+bound is unchanged. Fig.~\ref{fig:bars} compares the bit counts: since the rules differ only in width, rounding gives
+the cheapest band-only core in all six cases, and we search with it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/bars}
+\caption{Total bits per design under the strict (top) and practical (bottom) tolerances. Full: the whole core at the
+rule's uniform width and a 5-bit exponent; band only (hatched); after search: per-unit widths. The cheapest design is
+highlighted with its reduction relative to Float32.}
+\label{fig:bars}
+\end{figure}
+
+\textbf{Per-unit search.} Table~\ref{tab:search} summarises the search. Greedy descent finds almost all the savings,
+lowering 8 to 14 knobs. Annealing never found a cheaper design; for strict FFT8 it found one of equal cost with more
+headroom, which we keep. The systematic split saved one more bit for practical FFT8. The search consistently takes
+bits from the early stages and the twiddle ROMs and leaves the late stages at the uniform width
+(Fig.~\ref{fig:stages}, Appendix~\ref{app:more}): early stages add only a few inputs, so their values and absolute
+errors are small, while late stages carry values up to $N$ times the input range.
+
+\begin{table}[t]
+\centering
+\caption{Search with rounding and a 5-bit exponent: bits of the band-only core, after greedy descent and final, the
+final proven error and the search time (not recorded for strict FFT8).}
+\label{tab:search}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+& FFT & Uniform & Greedy & Final & Bound (\uV) & Time \\
+\midrule
+\multirow{3}{*}{Strict} & 8  & 400  & 392  & 392  & 0.1094 & -- \\
+& 16 & 777  & 765  & 765  & 0.1563 & 16 min \\
+& 32 & 1386 & 1371 & 1371 & 0.2230 & 81 min \\
+\midrule
+\multirow{3}{*}{Practical} & 8  & 360  & 351  & 350  & 0.4375 & 3 min \\
+& 16 & 703  & 687  & 687  & 0.6524 & 12 min \\
+& 32 & 1260 & 1232 & 1232 & 0.9553 & 82 min \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Comparison with the Original Cores}
+
+Table~\ref{tab:overall} collects every step. The verified designs store 56\%, 48\% and 40\% fewer bits than Float32
+under the strict tolerance, and 61\%, 53\% and 47\% fewer under the practical one. The saving shrinks with $N$
+because a larger core keeps more bins and needs more fraction bits.
+
+\begin{table}[t]
+\centering
+\caption{Bits after each step (rounding) and the reduction of the final design relative to Float32.}
+\label{tab:overall}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+& FFT & Float32 & Full & Band only & Search & Saved \\
+\midrule
+\multirow{3}{*}{Strict} & 8  & 896  & 560  & 400  & 392  & 56\% \\
+& 16 & 1472 & 966  & 777  & 765  & 48\% \\
+& 32 & 2304 & 1584 & 1386 & 1371 & 40\% \\
+\midrule
+\multirow{3}{*}{Practical} & 8  & 896  & 504  & 360  & 350  & 61\% \\
+& 16 & 1472 & 874  & 703  & 687  & 53\% \\
+& 32 & 2304 & 1440 & 1260 & 1232 & 47\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Empirical Check of the Bounds}
+
+Fig.~\ref{fig:simcheck} compares the largest error seen in bit-accurate simulation with the proven bound. Every error
+lies inside its bound, at 10--14\% of it for FFT8, 4--6\% for FFT16 and 2--4\% for FFT32. The bound must hold when
+every rounding error has its worst sign and size at once for the worst in-range input, while real windows stay away
+from the range limits and their errors partly cancel; with more rounding errors, a larger FFT is even less likely to
+align them all. The searched designs come closer to their bounds than the band-only ones (0.0129 against
+0.0092~\uV{} for strict FFT8), as the search spends the headroom.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\textwidth]{figs/simcheck}
+\caption{Largest error seen in bit-accurate simulation on 200\,000 windows per size (dark) against the proven bound
+(light) and the tolerance (line), for the band-only (B) and searched (S) designs.}
+\label{fig:simcheck}
+\end{figure}
+
+\subsection{When the Approach Works and When it Does Not}
+
+\textbf{Where it gains.} Matching the format to the requirement (Steps 1--2) and computing only the needed bins
+(Step 3) give almost the whole saving, and need only tens of analyses.
+
+\textbf{Where it gains little.} The per-unit search saves only 1.1--2.8\% of the band-only bits. Since every bit halves
+the bound, the uniform design leaves at most a factor of two of headroom, often much less (strict FFT32: 0.2103 against
+0.2252~\uV). The error is also spread evenly over the units of a stage, so no unit dominates and the landscape is
+nearly separable: the setting in which greedy descent is near-optimal and annealing has little room.
+
+\textbf{Where it fails or does not apply.} Four exponent bits always overflow, so range, not precision, sets the
+exponent. The guarantee covers only inputs in the measured range: a sample outside it is outside the proof, and a
+deployed core should saturate its inputs to the range (two comparators per sample). The worst-case bounds are 7--50
+times the observed errors, so a designer willing to accept a statistical guarantee could save more bits; our method
+cannot exploit this without input constraints beyond a per-sample range. Finally, the cost is a bit count, not a
+synthesised area or energy, and the range comes from simulated rather than real LFP.
+
+\subsection{Significance}
+
+The results show that a formal guarantee and a large saving are compatible: a core proven to add no more error than
+the converter's own rounding stores 40--56\% fewer bits than the core it replaces. Because the tolerance is tied to
+the recording chain, more bits would be spent below the noise floor of the signal itself. The methods we used are
+standard on their own (affine-arithmetic analysis, greedy and annealing search, cone-of-influence reduction); their
+significance here is the combination, in which the sound analyser makes any search safe and the application makes the
+requirement precise.
+
+% =====================================================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+We presented a methodology for reducing the precision of FFT cores for BCIs with a formal guarantee on their error.
+The sampling rate, band, input range and tolerance are derived from the application; Daisy, extended with per-unit
+formats and three rounding rules, proves every design; and a four-step reduction removes 40--61\% of the stored bits
+of SPIRAL's Float32 cores. Round-to-nearest was always cheapest, five exponent bits were always enough, most of the
+saving came before the per-unit search, and simulation confirmed every bound.
+
+Future work will synthesise the designs to measure area, timing and power, since bits do not translate
+proportionally into hardware cost \cite{hazarika2023fft,winandy2025fixed}; evaluate the effect on band-power
+features and decoding, and relate the FFT error to input perturbations with backward error analysis
+\cite{kellison2025bean}; tighten the bounds with input constraints beyond a per-sample range; and apply the method to
+the other blocks of the pipeline and to real recordings.
+
+% =====================================================================================================
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+% =====================================================================================================
+\section*{Artifacts}
+\addcontentsline{toc}{section}{Artifacts}
+
+All code, inputs and results are at \url{https://github.com/arkapravag/fft-bci-precision}. The repository
+\texttt{README.md} documents every stage; one script reproduces the results:
+
+\begin{verbatim}
+git clone https://github.com/arkapravag/fft-bci-precision
+cd fft-bci-precision
+./reproduce.sh quick     # builds the patched Daisy, re-proves all 12 reported
+                         # designs, redraws the figures (about 20 minutes)
+./reproduce.sh all       # full pipeline from the recordings (about a day)
+\end{verbatim}
+
+\noindent\textbf{Requirements.} Linux, Python $\geq$ 3.10 with the packages in \texttt{requirements.txt}, Java $\geq$
+17, sbt and git. Regenerating the recordings needs MEArec 1.11; the unit proofs need the OSS CAD Suite (SymbiYosys,
+Yices, Boolector).
+
+\noindent\textbf{Stages and their correspondence to the report.} Each stage is \texttt{./reproduce.sh <stage>}:
+\begin{itemize}
+\item \texttt{setup}: clones Daisy at commit \texttt{6a6f47a}, applies \texttt{daisy/daisy\_fft.patch} (the
+extensions of \S\ref{sec:pipeline}), and builds it.
+\item \texttt{check}: re-proves the uniform and final design of every result file and compares each bound with the
+stored value and the tolerance (Tables~\ref{tab:search} and~\ref{tab:overall}).
+\item \texttt{data}, \texttt{range}: the 768 MEArec recordings (\texttt{precision/gen\_raw.py}, template bank in
+\texttt{data/}) and the input range (\S\ref{sec:data}; \texttt{precision/k1/ds\_range.py}).
+\item \texttt{sweep}, \texttt{tol}, \texttt{band}, \texttt{search}: Steps 1--4 (\S\ref{sec:steps};
+\texttt{precision/k1/k1\_sweep.py}, \texttt{k1\_tol.py}, \texttt{k1\_final.py}, \texttt{precision/ds75/ann\_search.py}).
+\item \texttt{simcheck}, \texttt{figs}: the simulation check and the figures (\texttt{precision/k1/simcheck\_tol.py},
+\texttt{paper/make\_figs.py}).
+\item \texttt{cores}, \texttt{proofs}: re-trace the operation graphs from the SPIRAL Verilog and run the unit-rule
+proofs (Appendix~\ref{app:rules}).
+\end{itemize}
+Every result in the report is stored in \texttt{precision/k1/} (one JSON file per tolerance and FFT size, and per
+search), so any stage can be re-run on its own. The SPIRAL-generated Verilog may not be redistributed under its
+license; the repository contains the traced operation graphs instead, and \texttt{fftN/README.md} describes how to
+generate the cores \cite{spiral_dftgen} and check that they re-trace to the same graphs. The recordings (about
+\SI{28}{\giga\byte}) are regenerated from the bundled templates with a fixed seed.
+
+% =====================================================================================================
+\appendix
+\section{Recordings, Sampling Rate and Bins}
+\label{app:data}
+
+\begin{table}[h]
+\centering
+\caption{Per-recording MEArec parameters, drawn uniformly from these ranges. 768 recordings $\times$ 32 channels
+$\times$ \SI{8}{\second} at \SI{32}{\kilo\hertz}.}
+\label{tab:mearec}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Range \\
+\midrule
+Excitatory / inhibitory cells & 2--8 / 1--4 \\
+Excitatory / inhibitory rate & \SIrange{1}{10}{\hertz} / \SIrange{5}{30}{\hertz} \\
+Spike process & Poisson, gamma \\
+Minimum template amplitude & \SIrange{30}{60}{\micro\volt} \\
+Noise level (standard deviation) & \SIrange{5}{20}{\micro\volt} \\
+Noise mode / colour & uncorrelated, distance-correlated / white, coloured \\
+Modulation & none, per template, per electrode \\
+Bursting & off (2/3 of draws), on (1/3) \\
+Band-pass filter & disabled \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Templates.} The 130 templates are 13 layer-5 cell types (pyramidal cells and several interneuron classes) at
+10 positions each, on a NeuroNexus A1x32-Poly3 probe, computed with a time step of \SI{0.03125}{\milli\second}, which
+fixes the recording rate at \SI{32}{\kilo\hertz}. MEArec's default filter (third-order Butterworth,
+\SIrange{300}{6000}{\hertz}, applied forwards and backwards) left only $6\times10^{-5}$ of the signal power in
+\SIrange{30}{120}{\hertz} in filtered recordings, which is why it is disabled.
+
+\textbf{Sampling rate.} Table~\ref{tab:fs} lists the LFP rates of the studies whose bands we follow. Besides matching
+them, \SI{1}{\kilo\hertz} has a Nyquist frequency 3.6 times the top of the band, is an integer factor of
+\SI{32}{\kilo\hertz}, and lets all FFT sizes share one stream and one input range. Earlier variants of this study tied
+the rate to the FFT size ($f_s = 75N$ or $40N$), which gave each size its own stream, rational rate factors and rates as
+low as \SI{320}{\hertz}.
+
+\begin{table}[h]
+\centering
+\caption{LFP sampling rates in decoding studies and tools.}
+\label{tab:fs}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Source & LFP band & LFP rate \\
+\midrule
+\citet{flint2012reaching} & \SIrange{0.5}{500}{\hertz} & \SI{1}{\kilo\hertz} / \SI{2}{\kilo\hertz} \\
+\citet{flint2012muscle} & \SIrange{0.3}{250}{\hertz} & \SI{1}{\kilo\hertz} \\
+\citet{flint2013longterm} & \SIrange{0.7}{300}{\hertz} & \SI{1}{\kilo\hertz} \\
+\citet{krasoulis2014emg} & \SIrange{1}{300}{\hertz} & \SI{977}{\hertz} \\
+Brainstorm \cite{brainstorm_rawtolfp} & user-set & e.g.\ \SI{1}{\kilo\hertz} \\
+\midrule
+This work & \SIrange{0}{140}{\hertz} & \SI{1}{\kilo\hertz} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Bins.} Bin $k$ of an $N$-point FFT at \SI{1}{\kilo\hertz} is centred on $k \cdot 1000/N$~Hz. FFT8 keeps
+$X[0..1]$ (bins \SI{125}{\hertz} apart, covering up to \SI{187.5}{\hertz}), FFT16 $X[0..2]$ (\SI{62.5}{\hertz}, up to
+\SI{156.25}{\hertz}) and FFT32 $X[0..4]$ (\SI{31.25}{\hertz}, up to \SI{140.6}{\hertz}). A tone midway between two bin
+centres appears in both with a gain of about $2/\pi$, as for any rectangular window; over \SIrange{0}{140}{\hertz} the
+best kept bin sees every tone with at least 0.64 of full gain, and a \SI{140}{\hertz} tone reaches the last kept bin
+with 0.98, 0.91 and 0.66 of full gain for FFT8, 16 and 32. Decoding studies use 256-point windows and sum neighbouring
+bins \cite{flint2013longterm,krasoulis2014emg}; our short windows are a hardware-cost choice, with each band one or a
+few wide bins.
+
+\section{Derivation of the Tolerance}
+\label{app:tol}
+
+Let the samples carry independent noise of standard deviation $\sigma$. For $0 < k < N/2$,
+\begin{equation*}
+  \operatorname{Var}\bigl(\operatorname{Re}X[k]\bigr) = \sigma^2 \sum_{n=0}^{N-1}\cos^2\frac{2\pi k n}{N} =
+  \sigma^2\,\frac{N}{2},
+\end{equation*}
+and likewise for $\operatorname{Im}X[k]$, while $X[0]$ receives $\sigma^2 N$. The noise already in every kept output is
+therefore at least $\sigma\sqrt{N/2}$; using it for $X[0]$ too is conservative. Uniform quantisation with step $\Delta$
+adds noise of standard deviation $\Delta/\sqrt{12}$ \cite{bennett1948spectra,widrow2008quantization}; for the RHD2000
+step $\Delta = \SI{0.195}{\micro\volt}$ this is \SI{0.0563}{\micro\volt}. An independent error of one tenth of the
+\SI{2.4}{\micro\volt} amplifier noise raises the rms noise by 0.5\%, well within the up to 15\% variation of that noise
+with bandwidth quoted by the manufacturer \cite{intan2023rhd2000}. Measured front ends are noisier still in the LFP
+band (\SI{11.9}{\micro\volt} \cite{yang2023deltadeltasigma}, \SI{2.6}{\micro\volt} \cite{fathy2022lms}), so both
+tolerances lie below realistic noise floors.
+
+\section{Rounding Rules and Daisy Extensions}
+\label{app:rules}
+
+The SPIRAL rule bounds each operation of a unit with fraction width $m$ by
+\begin{align*}
+  |\hat{a} \pm \hat{b} - (\hat{a} \pm \hat{b})_\mathrm{exact}| &< 2\,\mathrm{ulp}_m(M)\,(1 + 2^{-7}) + \theta, &
+  |\widehat{a b} - a b| &< \mathrm{ulp}_m(|a b|) + \theta,
+\end{align*}
+where $M$ is the larger operand's magnitude, $\mathrm{ulp}_m(x)$ is the spacing of $m$-bit values at the binade of
+$x$, and $\theta$ covers flushed tiny values ($4 \cdot 2^{e_{\min}}$ for $e < 8$). For the Float32 units as generated
+we proved with SymbiYosys, for every pair of finite operands, that the adder's error is below 2~ulp of the larger
+operand (plus $2^{-7}$~ulp for an operand dropped in alignment) plus $2^{-125}$, and that the multiplier's error is
+below 1~ulp of the product, with one operand fixed to each twiddle word; each proof has a tighter mutation that fails.
+For other widths we assume the same RTL made wider or narrower. Operations by $0$ and $\pm 1$ are exact up to a
+flushed tiny operand, which we also proved. In Daisy, a unit's format is \texttt{FloatBits<m>e<e><rule>}; an operand
+wider than the unit is first cut to $m$ bits and charged for it.
+
+\section{Search Algorithms}
+\label{app:search}
+
+\begin{algorithm}[h]
+\caption{Greedy descent}
+\label{alg:greedy}
+\KwIn{uniform design $\mathbf{x}_0$, tolerance $\tau_N$, bound oracle $B$ (Daisy), lower limit $m_{\min}$}
+\KwOut{design $\mathbf{x}$ with $B(\mathbf{x}) \le \tau_N$}
+$\mathbf{x} \leftarrow \mathbf{x}_0$; $\mathcal{F} \leftarrow \{\mathbf{x}_0\}$\;
+\While{$\mathcal{F} \neq \emptyset$}{
+  $\mathcal{C} \leftarrow \{\mathbf{x} - \mathbf{e}_i : x_i > m_{\min}\}$ \tcp*{one bit off each knob}
+  $\mathcal{F} \leftarrow \{\mathbf{y} \in \mathcal{C} : B(\mathbf{y}) \le \tau_N\}$ \tcp*{in parallel}
+  \If{$\mathcal{F} \neq \emptyset$}{
+    $\mathbf{x} \leftarrow \arg\min_{\mathbf{y} \in \mathcal{F}} B(\mathbf{y})$ \tcp*{most headroom}
+  }
+}
+\Return{$\mathbf{x}$}\;
+\end{algorithm}
+
+\begin{algorithm}[h]
+\caption{Stage-aware simulated annealing (one chain)}
+\label{alg:anneal}
+\KwIn{start $\mathbf{x}$ (greedy design), steps $S$, tolerance $\tau_N$, stage sensitivities $g$}
+\KwOut{cheapest feasible design visited, $\mathbf{x}^\ast$}
+$\mathbf{x}^\ast \leftarrow \mathbf{x}$\;
+\For{$s \leftarrow 0$ \KwTo $S-1$}{
+  $T \leftarrow 4\,(1 - s/S) + 0.05$\;
+  $\mathbf{y} \leftarrow$ \textsc{Propose}$(\mathbf{x}, g)$ \tcp*{one of five moves}
+  \If{$B(\mathbf{y}) \le \tau_N$ \textbf{and} $(C(\mathbf{y}), B(\mathbf{y})) < (C(\mathbf{x}^\ast), B(\mathbf{x}^\ast))$}{
+    $\mathbf{x}^\ast \leftarrow \mathbf{y}$\;
+  }
+  \If{$E(\mathbf{y}) \le E(\mathbf{x})$ \textbf{or} $u \sim U(0,1) < e^{-(E(\mathbf{y}) - E(\mathbf{x}))/T}$}{
+    $\mathbf{x} \leftarrow \mathbf{y}$\;
+  }
+}
+\Return{$\mathbf{x}^\ast$}\;
+\end{algorithm}
+
+\textbf{Moves.} \emph{single}: one knob $\pm 1$ ($-1$ twice as likely); \emph{transfer}: one knob of a stage $-1$, one
+of another $+1$; \emph{stage}: every knob of a stage $\pm 1$; \emph{swap}: every knob of a stage $-1$ and a random subset
+of another $+1$; \emph{split}: every knob before a random cut $-1$ and almost as many after it $+1$, chosen in
+proportion to how much one extra bit in their stage lowers the bound (measured once before the search). Probabilities
+are 0.25, 0.25, 0.10, 0.15 and 0.25.
+
+\textbf{Energy.} $E(\mathbf{x}) = C(\mathbf{x}) + \pi(\mathbf{x}) + \tfrac12\min(B(\mathbf{x})/\tau_N, 2)$, with
+penalty $\pi(\mathbf{x}) = 4 + 40\,(B(\mathbf{x})/\tau_N - 1)$ only when the bound exceeds the tolerance. The penalty
+lets a chain pass briefly through slightly infeasible designs, and the last term breaks ties in favour of headroom.
+
+\textbf{Systematic stage split.} For every cut between two stages, every knob before the cut is lowered by one bit and
+all combinations of one fewer knob after the cut are raised by one bit, when there are at most 20\,000 combinations.
+Each feasible such design saves one bit.
+
+\section{Validation of the Pipeline Against the Hardware}
+\label{app:demo}
+
+The pipeline runs end to end: it traces the operation graph from SPIRAL's Verilog, generates and downsamples the
+recordings, writes one Daisy program per size, runs the four steps, and simulates the final designs. Every step writes
+its results to a file read by the next. Before reducing precision we checked the models of the original core against
+the hardware. The Float32 cores streamed 5000, 3000 and 2000 frames back to back in Verilator (FFT8, 16, 32) with no
+mismatch against a reference model, and one million MEArec windows per size were streamed through the Verilog with
+every output inside the proven range and error bound for their input range. For FFT8, the graph Daisy analyses was
+compared with the RTL tree by tree, and Daisy's SPIRAL-rule arithmetic was bit-exact with the RTL on 620\,000 words.
+On the unchanged Float32 FFT8 core, Daisy's bound under the SPIRAL rule is sound and 1.6--2.6 times looser than a bound
+proven directly on the RTL with SymbiYosys. Finally, the repository's \texttt{check} stage re-proves all twelve
+reported designs from a clean checkout of Daisy and the patch.
+
+\section{Additional Results}
+\label{app:more}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figs/exp}
+\caption{Proven error at each rule's uniform width as the exponent shrinks. Solid: strict; dashed: practical; black
+lines: the tolerances. Every design with $e \le 4$ overflows and is refused.}
+\label{fig:exp}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figs/stages}
+\caption{Fraction widths of the searched designs per stage and for the twiddle ROMs. Lines: mean width in the stage;
+shaded: minimum to maximum; dotted: the uniform width. In the strict FFT32 design, one unit in each of stages 1--3,
+three units of stages 7--8 and three ROMs drop by one or two bits, while stages 9--13 keep 16 bits.}
+\label{fig:stages}
+\end{figure}
+
+% =====================================================================================================
+\section*{Ethical, Legal, Societal and Broader Implications}
+\addcontentsline{toc}{section}{Ethical, Legal, Societal and Broader Implications}
+
+\textbf{Risk 1: over-trust in the word ``verified''.} The guarantee holds only under stated assumptions: every input
+sample in $[-215.5, 181.0]$~\uV{}, the analysed graph equal to the hardware, and units at other widths behaving like the
+proven Float32 units. The range was measured on simulated recordings; real LFP can be larger. An out-of-range sample
+voids the bound, and a wrong feature could make a BCI issue an unintended command.
+\emph{Mitigations:} saturate the FFT inputs to the proven range in hardware and flag saturation events; re-measure the
+range on the target population's recordings before deployment; state the assumptions with the design, as the
+verification records required for medical device software \cite{iec62304}.
+
+\textbf{Risk 2: a bug in the trusted tools.} Soundness rests on Daisy and on our patch to it. During this project an
+earlier version of our Daisy extension was unsound for one class of designs (an exactness shortcut compared only
+fraction widths), which an adversarial simulation exposed and we fixed. \emph{Mitigations:} every design is
+cross-checked by bit-accurate simulation; the unit rules are proven on the RTL; the patch is public for review. A
+second, independent analyser would further reduce this risk.
+
+\textbf{Risk 3: FFT accuracy is not decoding accuracy.} A bounded FFT error does not by itself bound changes in decoder
+output or clinical performance. \emph{Mitigation:} application-level evaluation of decoding with the reduced cores, as
+regulators expect for implanted BCIs \cite{fda2021bci}, before any clinical use.
+
+\textbf{Legal.} The SPIRAL-generated Verilog is licensed for internal, non-commercial research use and may not be
+redistributed \cite{spiral_dftgen}; our artifact therefore omits it and ships only derived operation graphs and
+instructions to regenerate it. A product would need a separate license or an independent implementation. Daisy is
+Apache-2.0 licensed and MEArec is open source. No human or animal data were used; all recordings are simulated.
+
+\textbf{Societal and broader impact.} Fewer bits mean less area and switching energy, which helps implants stay within
+the \SI{2}{\celsius} tissue-heating limit for active implants \cite{iso14708} and extends battery life, and could make
+BCIs smaller and more accessible. On-implant feature extraction also reduces how much raw neural data must leave the
+body, but the features remain sensitive neural data; their protection, consent and use are open issues beyond this
+work \cite{yuste2017ethics,ienca2017neurorights}.
+
+\end{document}
