@@ -87,16 +87,16 @@ tolerance to the user. Hardware FFTs for BCIs, in turn, choose word lengths for 
 
 \subsection{Key Ideas and Systems Principles}
 
-Our approach rests on five ideas. Firstly, a \textbf{sound oracle in the loop}: any heuristic may propose a design,
-but only designs whose bound Daisy proves are accepted, so the search can only cost bits, never safety. Secondly,
-\textbf{requirements derived from the surrounding system}: the input range comes from the downsampled recordings, the
-outputs that matter from the band of interest, and the tolerance from the noise of the converter and amplifier.
-Thirdly, \textbf{separation of range and precision}: the exponent (range) and the fraction (precision) are reduced
-separately, and Daisy refuses any design in which a value can overflow. Fourthly, \textbf{do only the work the
-application needs}: as in cone-of-influence reduction in hardware verification, arithmetic that cannot reach a kept
-output is removed rather than narrowed. Lastly, \textbf{coarse-to-fine reduction with parallel evaluation}: cheap
-uniform steps come first, and the expensive per-unit search starts close to the tolerance, with independent
-candidates evaluated by parallel, persistent Daisy processes.
+We follow four of Lampson's hints for computer system design \cite{lampson1983hints}.
+\textbf{Use static analysis if you can:} instead of testing a reduced design on recordings, the static analyser Daisy
+proves its error bound for every input in range. \textbf{Safety first:} a design is accepted only with a proven bound
+and a proof that no value overflows; the search heuristics only propose designs, so a poor proposal can cost bits but
+never safety. \textbf{Handle normal and worst cases separately:} the proof covers the worst case, while bit-accurate
+simulation on recordings measures the normal case and shows how far apart the two are. \textbf{End-to-end:} we do not
+tune the FFT in isolation. Its precision is set by the whole chain around it, from realistic neural input (simulated
+recordings, downsampled to the LFP rate, with the input range measured on them), through the outputs the application
+actually uses (the bins that carry the \SIrange{0}{140}{\hertz} band), to an application-level error tolerance (the
+noise the recording chain already puts into each of those outputs).
 
 \subsection{Contributions}
 
@@ -278,16 +278,35 @@ a cut and raises almost as many after it, weighted by measured stage sensitivity
 penalty for exceeding the tolerance and a small term favouring headroom. A final \emph{systematic stage split}
 exhaustively tries the split move around the best design.
 
-\subsection{Principles of Operation}
+\subsection{Systems Principles}
 \label{sec:principles}
 
-The five ideas of the introduction map directly onto the pipeline. Soundness lives entirely in Daisy: the searches are
-untrusted proposers, so their heuristics can be aggressive (annealing passes through infeasible designs) without
-weakening the guarantee. The steps are ordered from coarse to fine: Steps 1--3 need only tens of analyses and remove
-whole bits and units, and the search starts from a design already close to the tolerance. Range and precision are
-decoupled, so the exponent step cannot silently trade one for the other. The band-only core applies the
-cone-of-influence principle to arithmetic. Finally, Daisy evaluations dominate the run time, and greedy rounds,
-annealing chains and stage splits are all independent, so they run on parallel persistent Daisy processes.
+The four hints of the introduction \cite{lampson1983hints} shape the design as follows.
+
+\textbf{Use static analysis if you can.} A reduced-precision core could be tested on many recordings, but no test
+covers every input an implant will see. Daisy's affine analysis instead bounds the error of every kept output against
+the exact DFT for all inputs in the range, for any per-unit format, in seconds per design. This makes the proof cheap
+enough to sit inside the search loop rather than being a final check.
+
+\textbf{Safety first.} Every decision errs towards the guarantee. Only designs with a proven bound count as results;
+the greedy descent and annealing are untrusted proposers, so annealing can pass through designs that fail the
+tolerance without risk. Daisy refuses any design in which a value can overflow, so a narrower exponent can never
+trade range for precision silently. The SPIRAL rule is used only because its per-operation bounds were proven on the
+RTL, and a worst-case bound is compared with an rms noise level, which is the conservative direction.
+
+\textbf{Handle normal and worst cases separately.} All design decisions rest on the worst case. The normal case is
+measured separately by bit-accurate simulation on 200\,000 windows of recordings per FFT size. The two serve
+different purposes: the simulation checks that the analysis models the hardware (no observed error may exceed its
+bound) and measures the headroom of the worst-case guarantee, which is 7--50 times the observed error.
+
+\textbf{End-to-end.} The FFT is one block of a BCI, and its precision only matters through what reaches the
+application. We therefore treat the whole chain, not the FFT alone. On the input side, the signals are recordings of
+detailed cortical neuron models, downsampled to \SI{1}{\kilo\hertz} as an LFP pipeline would, and the input range is
+measured after downsampling, where it is less than half the raw range. In the middle, only the outputs the
+application uses are bounded, which is what lets the band-only step remove the arithmetic that cannot reach them. On
+the output side, the tolerance is not a generic accuracy target but the noise the converter or amplifier already puts
+into each of those outputs, so the FFT adds no more error than the recording chain already does. Most of the saving
+in \S\ref{sec:results} comes from these end-to-end choices rather than from the per-unit search.
 
 % =====================================================================================================
 \section{Experimental Setup}
